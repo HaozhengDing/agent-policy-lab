@@ -6,7 +6,13 @@ import {mkdirSync,existsSync,writeFileSync,unlinkSync,readFileSync,renameSync} f
 import {digest} from './engine.mjs';
 import {fileFromReply,pursue} from './persistent.mjs';
 const worker=resolve(dirname(fileURLToPath(import.meta.url)),'../pilot');
-const load=f=>JSON.parse(readFileSync(f,'utf8').replace(/^\uFEFF/,''));
+const parse=text=>JSON.parse(text,(_key,value)=>{
+  if(typeof value==='number'&&(!Number.isFinite(value)||
+    (Number.isInteger(value)&&!Number.isSafeInteger(value))))
+    throw Error('Unsafe JSON number. Encode large integers as decimal strings.');
+  return value;
+});
+const load=f=>parse(readFileSync(f,'utf8').replace(/^\uFEFF/,''));
 const save=(file,text)=>{
   writeFileSync(file+'.tmp',text,{mode:0o600,flush:true});
   renameSync(file+'.tmp',file);
@@ -44,7 +50,7 @@ export function checkPython(source,spec) {
     {cwd:worker,input:JSON.stringify([source,spec.checks.map(c=>c.input)]),encoding:'utf8',
      windowsHide:true,timeout:30000,env,maxBuffer:4*1024*1024});
   if(p.status!==0)throw Error('Check worker could not run. Test pilot/isolate.py first.');
-  const rows=JSON.parse(p.stdout);
+  const rows=parse(p.stdout);
   const passed=rows.map((r,i)=>Object.hasOwn(r,'value') && digest(r.value)===digest(spec.checks[i].expected));
   return {passed,failures:spec.checks.flatMap((c,i)=>passed[i]?[]:[{...c,observed:rows[i]}])};
 }
@@ -56,6 +62,7 @@ export async function runGoal({file,root,mode,connect,verify=checkPython}) {
   if(typeof goal.goalId!=='string'|| !goal.goalId.trim() || !Number.isSafeInteger(goal.revision) || goal.revision<=0 ||
     typeof spec.objective!=='string'|| !spec.objective.trim() || typeof spec.initial!=='string'||!spec.initial.trim()||
     !Number.isSafeInteger(spec.maxRepairs)|| spec.maxRepairs<1 || spec.maxRepairs>5 ||
+    (spec.maxTokens!==undefined && (!Number.isSafeInteger(spec.maxTokens)||spec.maxTokens<1||spec.maxTokens>32768)) ||
     !Number.isSafeInteger(spec.seconds)||spec.seconds<1||spec.seconds>3600 ||
     !Array.isArray(spec.checks)|| !spec.checks.length||spec.checks.length>50 ||
     !spec.checks.every(c=>c && Object.hasOwn(c,'input')&&Object.hasOwn(c,'expected')))
@@ -87,7 +94,7 @@ export async function runGoal({file,root,mode,connect,verify=checkPython}) {
         if(Buffer.byteLength(prompt)>32000)throw Error('Goal or evidence too large');
         if(!state.calls[round-1]){
           if(state.calls.length!==round-1 || state.calls.length>=spec.maxRepairs)throw Error('Invalid request history');
-          host??=await connect(path('runtime'));
+          host??=await connect(path('runtime'),{cap:spec.maxTokens??6144});
           const b=budget();
           if(!getGoal()||b.paused||b.cancelled||b.remainingMs<1)return null;
           const call={round,input:digest(prompt),time:new Date().toISOString()};

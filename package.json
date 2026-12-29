@@ -1,13 +1,16 @@
 {
   "name": "agent-policy-lab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
-  "description": "A small host-independent test bench for agent collaboration and stopping policies.",
+  "description": "A portable controller and replayable experiments for deciding when agents should verify, repair, or stop.",
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test",
-    "demo": "node cli.mjs demo"
+    "demo": "node examples/portable.mjs",
+    "demo:legacy": "node cli.mjs demo",
+    "verify": "node pilot/verify.mjs && node pilot/pairs.mjs",
+    "replay": "node pilot/verify.mjs --replay && node pilot/probe.mjs replay results/probe && node pilot/pairs.mjs"
   }
 }

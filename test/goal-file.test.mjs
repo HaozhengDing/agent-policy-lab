@@ -87,3 +87,25 @@ test('when a later iteration regresses, persist the earlier improvement',async t
   assert.equal(readFileSync(join(spec.root,'candidate.py.txt'),'utf8'),'better\n');
   assert.deepEqual(goalStatus(spec.root).passed,[true,true,false]);
 });
+
+test('cap changes must be explicit, bounded, and forwarded to DSH',async t=>{
+  const spec=scenario(t);
+  const task=JSON.parse(readFileSync(spec.file,'utf8'));
+  for(const maxTokens of [null, 0, -1, 1.5, 32769, '6144']){
+    writeFileSync(spec.file,JSON.stringify({...task,maxTokens}));
+    await assert.rejects(runGoal(spec),/contract/);
+  }
+  writeFileSync(spec.file,JSON.stringify({...task,maxTokens:32768}));
+  const out=await runGoal({...spec,connect:async(_root,options)=>{
+    assert.equal(options.cap,32768);
+    return {request:async()=>({text:'good',reason:'completed'}),close(){}};
+  }});
+  assert.equal(out.reason,'deliver');
+});
+
+test('do not silently round integers outside the safe range in a JSON goal',async t=>{
+  const spec=scenario(t);
+  writeFileSync(spec.file,readFileSync(spec.file,'utf8').replace('"expected":1','"expected":9007199254740993'));
+  await assert.rejects(runGoal(spec),/Unsafe JSON number/);
+  assert(!existsSync(spec.root));
+});

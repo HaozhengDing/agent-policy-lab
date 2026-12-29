@@ -37,7 +37,9 @@ node persist.mjs live examples/goal.json runs/example-01
 node persist.mjs status runs/example-01
 ```
 
-自定义 JSON 需要 goalId、正整数 revision、objective、initial 源码、checks 数组（每项有 input 和 expected）、maxRepairs（1 到 5）及 seconds（1 到 3600）。模型使用 deepseek-flash、high 和每次最多 6144 输出 tokens。该上限包括思考，较难任务可能在代码交付前用尽。命令不执行昂贵的自动重试。真实费用由提供方决定。
+自定义 JSON 需要 goalId、正整数 revision、objective、initial 源码、checks 数组（每项有 input 和 expected）、maxRepairs（1 到 5）及 seconds（1 到 3600）。模型使用 deepseek-flash、high。每次输出上限默认 6,144 tokens，字段 `maxTokens` 可设为 1 至 32,768 的整数。该上限包括思考，较难任务可能在代码交付前用尽。提高上限会提高潜在费用，程序不会自动提额或重试。实际费用由提供方决定。
+
+此示例宿主按 JavaScript 的 JSON 数值语义比较结果。需要精确比较大整数或高精度小数时，请将它们编码为十进制字符串，并在任务中约定输出格式。超过安全范围的 JSON 整数会中止运行。每次发给模型的目标、程序和诊断合计最多 32,000 个 UTF-8 字节。
 
 输出目录包含 progress.json、执行回执与本地 DSH 会话。结束时可用的候选写入 candidate.py.txt，**只在 reason 为 deliver 时表示已通过指定检查**。这不代表不存在未覆盖的错误。不会直接覆盖源文件。请保留敏感运行目录在本机，切勿发布 SDK 原始日志。
 
