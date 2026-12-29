@@ -18,5 +18,10 @@ demo-*/
 .env.*
 *.tmp
 .running
+.scoring
+tickets.json
+intent.json
+response.json
 batch.json
 report.json
+!results/probe/report.json

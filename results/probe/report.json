@@ -1,0 +1,78 @@
+{
+  "sealed": "7f64cf115ed928caf42317ac7a466672a652a0dcfbc8f069cd2f8d00dd75f6c6",
+  "before": {
+    "extra": [
+      false,
+      false,
+      true,
+      true,
+      false
+    ],
+    "original": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "after": {
+    "extra": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "original": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "publicBefore": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+  ],
+  "publicAfter": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ],
+  "reason": "deliver",
+  "offpeakCny": 0.0051778,
+  "peakCny": 0.0103556
+}
