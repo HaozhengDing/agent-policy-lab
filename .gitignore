@@ -1,0 +1,9 @@
+node_modules/
+runs/
+demo-*/
+.env
+.env.*
+*.tmp
+.running
+batch.json
+report.json

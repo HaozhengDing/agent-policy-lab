@@ -1,0 +1,13 @@
+{
+  "name": "agent-policy-lab",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "A small host-independent test bench for agent collaboration and stopping policies.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node cli.mjs demo"
+  }
+}
