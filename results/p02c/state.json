@@ -1,0 +1,1017 @@
+{
+  "start": "2026-12-29T18:30:04.393Z",
+  "dsh": "0.2.2-rc.1",
+  "protocol": "66a9072bddec7cb89d3e5e1a9bc1e2fc6abf9c52b195947c3e6e6c6844ec575b",
+  "calls": {
+    "DH2-R": {
+      "time": "2026-12-29T18:32:16.618Z",
+      "promptSha": "e36d0dca2c96ab890bb3b781306d4f2dc8f33a4fe4cff344d25e8153c1787269",
+      "result": {
+        "text": "def solve(p):\n    snapshot = p['snapshot']\n    end = p['end']\n    stock = p['stock'].copy()\n\n    latest = {}\n    for row in p['events']:\n        event_id, version = row[0], row[1]\n        if event_id not in latest or version > latest[event_id][1]:\n            latest[event_id] = row\n\n    issues = []\n    ordered = sorted(latest.values(), key=lambda row: (row[2], row[0]))\n\n    for event_id, version, time, op, source, dest, amount, void in ordered:\n        if void or not (snapshot < time <= end):\n            continue\n\n        if source not in stock or (\n            op == 'move' and (dest not in stock or dest == source)\n        ):\n            issues.append([event_id, 'site'])\n        elif amount < 0 or (amount == 0 and op != 'count'):\n            issues.append([event_id, 'qty'])\n        elif op in ('sale', 'move') and stock[source] < amount:\n            issues.append([event_id, 'short'])\n        elif op == 'move':\n            stock[source] -= amount\n            stock[dest] += amount\n        elif op == 'sale':\n            stock[source] -= amount\n        elif op == 'in':\n            stock[source] += amount\n        elif op == 'count':\n            stock[source] = amount\n\n    return {\n        'stock': [[name, value] for name, value in sorted(stock.items())],\n        'issues': issues,\n    }",
+        "usage": {
+          "fresh": 488,
+          "cached": 512,
+          "write": 0,
+          "output": 891
+        },
+        "ms": 3206,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "43eab536b7c185cae24fef3088fc26df4fa78df25a5698a2c456b975367fd7e3"
+      }
+    },
+    "DH2-V": {
+      "time": "2026-12-29T18:32:20.160Z",
+      "promptSha": "74c2a06b768afd3d99f15eb73814d029d61830d3b485c29e67f1fc63d53ffe73",
+      "result": {
+        "text": "```python\ndef solve(p):\n    snapshot = p['snapshot']\n    end = p['end']\n    stock = p['stock'].copy()\n\n    latest = {}\n    for row in p['events']:\n        event_id, version = row[:2]\n        if event_id not in latest or version > latest[event_id][1]:\n            latest[event_id] = row\n\n    issues = []\n    ordered = sorted(latest.values(), key=lambda r: (r[2], r[0]))\n\n    for event_id, version, time, op, source, dest, amount, revoked in ordered:\n        if revoked or not (snapshot < time <= end):\n            continue\n\n        if source not in stock or (op == 'move' and (dest == source or dest not in stock)):\n            issues.append([event_id, 'site'])\n        elif amount < 0 or (amount == 0 and op != 'count'):\n            issues.append([event_id, 'qty'])\n        elif op in ('sale', 'move') and stock[source] < amount:\n            issues.append([event_id, 'short'])\n        elif op == 'move':\n            stock[source] -= amount\n            stock[dest] += amount\n        elif op == 'sale':\n            stock[source] -= amount\n        elif op == 'count':\n            stock[source] = amount\n        else:  # in\n            stock[source] += amount\n\n    return {\n        'stock': [[name, quantity] for name, quantity in sorted(stock.items())],\n        'issues': issues\n    }\n```",
+        "usage": {
+          "fresh": 747,
+          "cached": 384,
+          "write": 0,
+          "output": 464
+        },
+        "ms": 1726,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "52618896b371b21d7ed759271a934fc662589a12b7e95a0cd015b844c8636689"
+      }
+    },
+    "CH2-V": {
+      "time": "2026-12-29T18:32:22.544Z",
+      "promptSha": "d5e7878716a1eda4c5a85b4a9aa9ff7208d752378fad5088a9eacd279cf3f519",
+      "result": {
+        "text": "```python\ndef solve(p):\n    orders = {}\n    seen = set()\n    errors = []\n\n    for i, (eid, oid, action, n) in enumerate(p):\n        if eid in seen:\n            continue\n        seen.add(eid)\n\n        o = orders.get(oid)\n\n        if action == 'open':\n            if o is not None or n <= 0:\n                errors.append(i)\n            else:\n                orders[oid] = {\n                    'total': n,\n                    'received': 0,\n                    'refunded': 0,\n                    'void': False\n                }\n        elif o is None or o['void']:\n            errors.append(i)\n        elif action == 'cancel' and n == 0 and o['received'] == o['refunded']:\n            o['void'] = True\n        elif action == 'pay' and 0 < n <= o['total'] - o['received']:\n            o['received'] += n\n        elif action == 'return' and 0 < n <= o['received'] - o['refunded']:\n            o['refunded'] += n\n        else:\n            errors.append(i)\n\n    ledger = []\n    for oid, o in sorted(orders.items()):\n        net = o['received'] - o['refunded']\n        due = 0 if o['void'] else o['total'] - o['received']\n\n        if o['void']:\n            status = 'void'\n        elif o['refunded'] > 0:\n            status = 'returned' if net == 0 else 'partial_returned'\n        elif o['received'] == 0:\n            status = 'open'\n        elif due == 0:\n            status = 'paid'\n        else:\n            status = 'partial'\n\n        ledger.append([oid, status, net, due])\n\n    return {\n        'ledger': ledger,\n        'net': sum(item[2] for item in ledger),\n        'errors': errors\n    }\n```",
+        "usage": {
+          "fresh": 690,
+          "cached": 512,
+          "write": 0,
+          "output": 1003
+        },
+        "ms": 3199,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "9533236693471a9643115a3288fcb4fab3d5d777ac8ef21a05f4d306c5402380"
+      }
+    },
+    "CH2-R": {
+      "time": "2026-12-29T18:32:26.148Z",
+      "promptSha": "c058069ebb95e21dd0ee612495c7ebd1b3d36283e2eda4ecaeba582b16c715cc",
+      "result": {
+        "text": "def solve(p):\n    orders = {}\n    seen = set()\n    errors = []\n\n    for i, (eid, oid, action, n) in enumerate(p):\n        if eid in seen:\n            continue\n        seen.add(eid)\n\n        if action == 'open':\n            if oid in orders or n <= 0:\n                errors.append(i)\n            else:\n                orders[oid] = {\n                    'total': n,\n                    'received': 0,\n                    'refunded': 0,\n                    'void': False\n                }\n            continue\n\n        order = orders.get(oid)\n        if order is None or order['void']:\n            errors.append(i)\n            continue\n\n        if action == 'cancel':\n            if n == 0 and order['received'] == order['refunded']:\n                order['void'] = True\n            else:\n                errors.append(i)\n        elif action == 'pay':\n            if 0 < n <= order['total'] - order['received']:\n                order['received'] += n\n            else:\n                errors.append(i)\n        elif action == 'return':\n            if 0 < n <= order['received'] - order['refunded']:\n                order['refunded'] += n\n            else:\n                errors.append(i)\n        else:\n            errors.append(i)\n\n    ledger = []\n    for oid, order in sorted(orders.items()):\n        net = order['received'] - order['refunded']\n        due = 0 if order['void'] else order['total'] - order['received']\n\n        if order['void']:\n            status = 'void'\n        elif order['refunded'] > 0:\n            status = 'returned' if net == 0 else 'partial_returned'\n        elif order['received'] == 0:\n            status = 'open'\n        elif due == 0:\n            status = 'paid'\n        else:\n            status = 'partial'\n\n        ledger.append([oid, status, net, due])\n\n    return {\n        'ledger': ledger,\n        'net': sum(row[2] for row in ledger),\n        'errors': errors\n    }",
+        "usage": {
+          "fresh": 583,
+          "cached": 512,
+          "write": 0,
+          "output": 1119
+        },
+        "ms": 3624,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "591610c8a4b69fa05e3946b67256ff131b7f581afede916aa2af38b030850d2a"
+      }
+    },
+    "DL1-R": {
+      "time": "2026-12-29T18:32:29.778Z",
+      "promptSha": "72c783c4108e143b3565a13ff0e12a98aadc9c947c877be8c372512c2214aefc",
+      "result": {
+        "text": "from datetime import datetime, timedelta\nfrom decimal import Decimal, ROUND_HALF_UP\n\n\ndef solve(p):\n    target_year, target_month = map(int, p[\"month\"].split(\"-\"))\n    results = []\n\n    for name, offset, rows in sorted(p[\"regions\"], key=lambda r: r[0]):\n        latest = {}\n\n        for order_id, version, utc_time, qty, price, unit, voided in rows:\n            previous = latest.get(order_id)\n            if previous is None or version > previous[0]:\n                latest[order_id] = (\n                    version, utc_time, qty, price, unit, voided\n                )\n\n        line_count = 0\n        pieces = 0\n        cents = 0\n        delta = timedelta(minutes=offset)\n\n        for _, utc_time, qty, price, unit, voided in latest.values():\n            local_time = datetime.fromisoformat(utc_time) + delta\n\n            if voided or (local_time.year, local_time.month) != (\n                target_year,\n                target_month,\n            ):\n                continue\n\n            line_count += 1\n            pieces += qty * 12 if unit == \"box\" else qty\n            cents += int(\n                (Decimal(price) * qty * 100).quantize(\n                    Decimal(1), rounding=ROUND_HALF_UP\n                )\n            )\n\n        results.append([name, line_count, pieces, cents])\n\n    return results",
+        "usage": {
+          "fresh": 316,
+          "cached": 640,
+          "write": 0,
+          "output": 3259
+        },
+        "ms": 10671,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "cf5d11e82e9b283b701eb2109baed39a680e0513fae7bd10d660f28d4cc2e0ed"
+      }
+    },
+    "DL1-V": {
+      "time": "2026-12-29T18:32:40.793Z",
+      "promptSha": "127728ef8694597a0e20fb3b81610cc906e766a89ed0bc7ae5888362a4635155",
+      "result": {
+        "text": "```python\nfrom datetime import datetime, timedelta\nfrom decimal import Decimal, localcontext, ROUND_HALF_UP\n\n\ndef _round_cents(qty, price):\n    amount = Decimal(price)\n    with localcontext() as ctx:\n        ctx.prec = (\n            len(price)\n            + len(str(abs(qty)))\n            + abs(amount.adjusted())\n            + 100\n        )\n        value = (amount * qty * 100).quantize(\n            Decimal(1), rounding=ROUND_HALF_UP\n        )\n        return int(value)\n\n\ndef solve(p):\n    target_year, target_month = map(int, p['month'].split('-'))\n    results = []\n\n    for name, offset, rows in sorted(p['regions'], key=lambda region: region[0]):\n        latest = {}\n\n        for key, version, timestamp, qty, price, unit, void in rows:\n            if key not in latest or version > latest[key][0]:\n                latest[key] = (version, timestamp, qty, price, unit, void)\n\n        valid_rows = 0\n        pieces = 0\n        cents = 0\n\n        for version, timestamp, qty, price, unit, void in latest.values():\n            local_time = datetime.fromisoformat(timestamp) + timedelta(minutes=offset)\n            if (\n                not void\n                and local_time.year == target_year\n                and local_time.month == target_month\n            ):\n                valid_rows += 1\n                pieces += qty * 12 if unit == 'box' else qty\n                cents += _round_cents(qty, price)\n\n        results.append([name, valid_rows, pieces, cents])\n\n    return results\n```",
+        "usage": {
+          "fresh": 658,
+          "cached": 640,
+          "write": 0,
+          "output": 2237
+        },
+        "ms": 7629,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "65dbf87da3ac0c4d8597da606707f53c5e12f1c256c7a8b448c9404242af1f3d"
+      }
+    },
+    "CL2-V": {
+      "time": "2026-12-29T18:32:49.098Z",
+      "promptSha": "9f39f043f99d6951bc4f9c28d342d8758ec7d040092ed4aa73295447cd1c357b",
+      "result": {
+        "text": "from datetime import datetime, timedelta\nfrom decimal import Decimal, ROUND_HALF_EVEN, localcontext\nimport re\n\n\n_DATE_RE = re.compile(\n    r\"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})Z\"\n)\n_MONEY_RE = re.compile(r\"[+-]?[0-9]+(?:\\.[0-9]+)?\")\n\n\ndef _format_fixed(value, places):\n    with localcontext() as ctx:\n        ctx.prec = 80\n        quantum = Decimal(1).scaleb(-places)\n        number = value.quantize(quantum, rounding=ROUND_HALF_EVEN)\n        if number == 0:\n            number = abs(number)\n        return format(number, \",.\" + str(places) + \"f\")\n\n\ndef _format_item(item):\n    op, x, y = item\n\n    if op == \"date\":\n        if type(x) is not str or type(y) is not int or abs(y) > 840:\n            raise ValueError\n        match = _DATE_RE.fullmatch(x)\n        if match is None:\n            raise ValueError\n        year, month, day, hour, minute = map(int, match.groups())\n        value = datetime(year, month, day, hour, minute)\n        value += timedelta(minutes=y)\n        return value.date().isoformat()\n\n    if op == \"bytes\":\n        if type(x) is not int or x < 0 or x > 10**15:\n            raise ValueError\n        if type(y) is not str or y not in (\"SI\", \"IEC\"):\n            raise ValueError\n\n        if y == \"SI\":\n            units = (\"B\", \"kB\", \"MB\", \"GB\")\n            step = 1000\n        else:\n            units = (\"B\", \"KiB\", \"MiB\", \"GiB\")\n            step = 1024\n\n        with localcontext() as ctx:\n            ctx.prec = 80\n            base = Decimal(x)\n            step_decimal = Decimal(step)\n            quantum = Decimal(\"0.1\")\n\n            unit_index = 3\n            display = None\n            for index in range(3):\n                scaled = base / (step_decimal**index)\n                rounded = scaled.quantize(quantum, rounding=ROUND_HALF_EVEN)\n                if rounded < step_decimal:\n                    unit_index = index\n                    display = rounded\n                    break\n\n            if unit_index == 3:\n                scaled = base / (step_decimal**3)\n                display = scaled.quantize(\n                    quantum, rounding=ROUND_HALF_EVEN\n                )\n\n            if unit_index == 0:\n                return str(x) + \" B\"\n\n            return format(display, \",.1f\") + \" \" + units[unit_index]\n\n    if op == \"money\":\n        if type(x) is not str or type(y) is not str:\n            raise ValueError\n        if _MONEY_RE.fullmatch(x) is None:\n            raise ValueError\n        if sum(\"0\" <= char <= \"9\" for char in x) > 18:\n            raise ValueError\n\n        if y == \"JPY\":\n            places = 0\n        elif y in (\"USD\", \"CNY\"):\n            places = 2\n        else:\n            raise ValueError\n\n        with localcontext() as ctx:\n            ctx.prec = 80\n            value = Decimal(x)\n        return y + \" \" + _format_fixed(value, places)\n\n    if op == \"label\":\n        if type(x) is not str or type(y) is not int or y < 0:\n            raise ValueError\n        text = \" \".join(x.split())\n        if y == 0:\n            return \"\"\n        if len(text) <= y:\n            return text\n        return text[: y - 1] + \"…\"\n\n    raise ValueError\n\n\ndef solve(p):\n    result = []\n    for item in p:\n        try:\n            result.append(_format_item(item))\n        except Exception:\n            result.append(None)\n    return result",
+        "usage": {
+          "fresh": 835,
+          "cached": 640,
+          "write": 0,
+          "output": 9446
+        },
+        "ms": 32170,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "b9fdaceeb81693e0c5613849d94691696876aca3649b37147df08f9358d5d914"
+      }
+    },
+    "CL2-R": {
+      "time": "2026-12-29T18:33:21.603Z",
+      "promptSha": "50c985011497a0483828ca6ae910301fffc11a76e278c1ddd7bc3dd8389de1d8",
+      "result": {
+        "text": "from decimal import Decimal, localcontext, ROUND_HALF_EVEN\nfrom datetime import datetime, timedelta\nimport re\n\n_DATE_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z')\n_MONEY_RE = re.compile(r'[+-]?[0-9]+(?:\\.[0-9]+)?')\n_CURRENCY_PLACES = {'USD': 2, 'CNY': 2, 'JPY': 0}\n\n\ndef _fixed(value, places):\n    with localcontext() as ctx:\n        ctx.prec = 80\n        unit = Decimal(1).scaleb(-places)\n        rounded = value.quantize(unit, rounding=ROUND_HALF_EVEN)\n        if rounded == 0:\n            rounded = abs(rounded)\n        return format(rounded, ',.' + str(places) + 'f')\n\n\ndef _fmt_date(x, y):\n    if type(x) is not str or _DATE_RE.fullmatch(x) is None:\n        raise ValueError\n    if type(y) is not int or y < -840 or y > 840:\n        raise ValueError\n    dt = datetime.strptime(x, '%Y-%m-%dT%H:%MZ')\n    dt = dt + timedelta(minutes=y)\n    return dt.date().isoformat()\n\n\ndef _fmt_bytes(x, y):\n    if type(x) is not int or x < 0 or x > 10 ** 15:\n        raise ValueError\n    if y == 'SI':\n        base = 1000\n        units = ('B', 'kB', 'MB', 'GB')\n    elif y == 'IEC':\n        base = 1024\n        units = ('B', 'KiB', 'MiB', 'GiB')\n    else:\n        raise ValueError\n\n    with localcontext() as ctx:\n        ctx.prec = 80\n        dec_x = Decimal(x)\n        i = 0\n        while i < 3:\n            v = dec_x / Decimal(base ** i)\n            rounded = v.quantize(Decimal('0.1'), rounding=ROUND_HALF_EVEN)\n            if rounded < Decimal(base):\n                break\n            i += 1\n\n        if i == 0:\n            return str(x) + ' ' + units[0]\n\n        v = dec_x / Decimal(base ** i)\n        return _fixed(v, 1) + ' ' + units[i]\n\n\ndef _fmt_money(x, y):\n    if type(x) is not str or _MONEY_RE.fullmatch(x) is None:\n        raise ValueError\n\n    digits = x[1:] if x[0] in '+-' else x\n    digits = digits.replace('.', '')\n    if len(digits) > 18:\n        raise ValueError\n\n    if type(y) is not str or y not in _CURRENCY_PLACES:\n        raise ValueError\n\n    places = _CURRENCY_PLACES[y]\n    return y + ' ' + _fixed(Decimal(x), places)\n\n\ndef _fmt_label(x, y):\n    if type(x) is not str:\n        raise ValueError\n    if type(y) is not int or y < 0:\n        raise ValueError\n\n    s = ' '.join(x.split())\n    if len(s) <= y:\n        return s\n    if y == 0:\n        return ''\n    return s[:y - 1] + '…'\n\n\ndef _fmt(item):\n    op, x, y = item\n    if op == 'date':\n        return _fmt_date(x, y)\n    if op == 'bytes':\n        return _fmt_bytes(x, y)\n    if op == 'money':\n        return _fmt_money(x, y)\n    if op == 'label':\n        return _fmt_label(x, y)\n    raise ValueError\n\n\ndef solve(p):\n    result = []\n    for item in p:\n        try:\n            result.append(_fmt(item))\n        except (ValueError, TypeError, KeyError, ArithmeticError):\n            result.append(None)\n    return result",
+        "usage": {
+          "fresh": 674,
+          "cached": 640,
+          "write": 0,
+          "output": 14151
+        },
+        "ms": 41884,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "e22168c8f9207d37645b5940f3f3f3e7ea36e16caf947de53dc484188ed74eee"
+      }
+    },
+    "DH1-R": {
+      "time": "2026-12-29T18:34:03.493Z",
+      "promptSha": "507eaaa448148b59fab572752213e8cf68259b2cd38dcc70deb69c68dfebf1da",
+      "result": {
+        "text": "from collections import defaultdict\nfrom decimal import Decimal, ROUND_HALF_UP, localcontext\n\n\ndef solve(p):\n    def latest_active(rows):\n        latest = {}\n        for row in rows:\n            key = row[0]\n            version = row[1]\n            if key not in latest or version > latest[key][0]:\n                latest[key] = [version, *row[2:]]\n        return {\n            key: data[1:]\n            for key, data in latest.items()\n            if data[-1] is not True\n        }\n\n    orders = latest_active(p['orders'])\n    payments = latest_active(p['payments'])\n    refunds = latest_active(p['refunds'])\n\n    rates_by_currency = defaultdict(list)\n    for currency, effective_day, value in p['rates']:\n        rates_by_currency[currency].append((effective_day, value))\n\n    def find_rate(currency, day):\n        if currency == 'CNY':\n            return '1'\n\n        chosen_day = None\n        chosen_rate = None\n        for effective_day, value in rates_by_currency.get(currency, ()):\n            if effective_day <= day and (\n                chosen_day is None or effective_day > chosen_day\n            ):\n                chosen_day = effective_day\n                chosen_rate = value\n        return chosen_rate\n\n    months = defaultdict(lambda: [0, 0])\n    missing = []\n\n    def record(kind, ident, day, currency, amount):\n        rate_text = find_rate(currency, day)\n        if rate_text is None:\n            missing.append(f'{kind}:{ident}')\n            return\n\n        rate = Decimal(rate_text)\n        amount_digits = len(str(abs(amount)))\n        rate_digits = len(rate_text)\n        exponent_size = abs(rate.adjusted())\n\n        with localcontext() as ctx:\n            ctx.prec = max(\n                50,\n                amount_digits + rate_digits + exponent_size + 20\n            )\n            rounded = (\n                Decimal(amount) * rate\n            ).quantize(Decimal('1'), rounding=ROUND_HALF_UP)\n            value = int(rounded)\n\n        bucket = months[day[:7]]\n        if kind == 'R':\n            bucket[1] += value\n        else:\n            bucket[0] += value\n\n    for payment_id, (order_id, day, amount, _) in payments.items():\n        if order_id in orders:\n            record('P', payment_id, day, orders[order_id][0], amount)\n\n    for refund_id, (payment_id, day, amount, _) in refunds.items():\n        payment = payments.get(payment_id)\n        if payment is None:\n            continue\n        order = orders.get(payment[0])\n        if order is None:\n            continue\n        record('R', refund_id, day, order[0], amount)\n\n    return {\n        'months': [\n            [month, income, refund, income - refund]\n            for month, (income, refund) in sorted(months.items())\n        ],\n        'missing': sorted(missing)\n    }",
+        "usage": {
+          "fresh": 562,
+          "cached": 640,
+          "write": 0,
+          "output": 7775
+        },
+        "ms": 25067,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "2922de2f1f32cb3d78cd22c02524596c65c1d056b0f76af6c18a09359ebb9974"
+      }
+    },
+    "DH1-V": {
+      "time": "2026-12-29T18:34:28.896Z",
+      "promptSha": "361cc8ad78cb302d815f9c4d54ebf210f96f6a63732f3795dffb2fb4c199bc8a",
+      "result": {
+        "text": "```python\nfrom collections import defaultdict\nfrom decimal import Decimal, ROUND_HALF_UP\n\n\ndef solve(p):\n    def versions(rows):\n        current = {}\n        for key, version, *item in rows:\n            if key not in current or current[key][0] < version:\n                current[key] = [version, *item]\n        return {k: v[1:] for k, v in current.items() if v[-1] is not True}\n\n    orders = versions(p['orders'])\n    payments = versions(p['payments'])\n    refunds = versions(p['refunds'])\n    months = defaultdict(lambda: [0, 0])\n    problems = []\n\n    def record(kind, key, day, currency, amount):\n        rates = [(d, v) for cur, d, v in p['rates'] if cur == currency and d <= day]\n        if currency != 'CNY' and not rates:\n            problems.append(kind + ':' + key)\n            return\n\n        rate = Decimal(1) if currency == 'CNY' else Decimal(max(rates)[1])\n        value = int(\n            (Decimal(amount) * rate).quantize(Decimal('1'), rounding=ROUND_HALF_UP)\n        )\n        months[day[:7]][int(kind == 'R')] += value\n\n    for key, (order_id, day, amount, _) in payments.items():\n        if order_id in orders:\n            record('P', key, day, orders[order_id][0], amount)\n\n    for key, (payment_id, day, amount, _) in refunds.items():\n        if payment_id in payments:\n            order_id = payments[payment_id][0]\n            if order_id in orders:\n                record('R', key, day, orders[order_id][0], amount)\n\n    return {\n        'months': [\n            [month, received, refunded, received - refunded]\n            for month, (received, refunded) in sorted(months.items())\n        ],\n        'missing': sorted(problems),\n    }\n```",
+        "usage": {
+          "fresh": 1011,
+          "cached": 640,
+          "write": 0,
+          "output": 1119
+        },
+        "ms": 3573,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "a3012b53b5d19effc5db0132a19f720170249d5fa4a95f950246ac24dc9bb4ae"
+      }
+    },
+    "CH1-V": {
+      "time": "2026-12-29T18:34:33.223Z",
+      "promptSha": "952d9048a8116d37cf9d6113ae26436ffb51a11165872eb37644bd10241e6100",
+      "result": {
+        "text": "```python\nfrom copy import deepcopy\n\n\ndef merge(base, patch):\n    dest = deepcopy(base) if isinstance(base, dict) else {}\n    for k, v in patch.items():\n        if (\n            isinstance(v, dict)\n            and len(v) == 1\n            and \"$delete\" in v\n            and v[\"$delete\"] is True\n        ):\n            dest.pop(k, None)\n        elif isinstance(v, dict):\n            dest[k] = merge(dest.get(k), v)\n        else:\n            dest[k] = deepcopy(v)\n    return dest\n\n\ndef solve(p):\n    profiles = p[\"profiles\"]\n\n    def build(key, path):\n        if key in path:\n            start = path.index(key)\n            raise ValueError({\"error\": \"cycle\", \"path\": path[start:] + [key]})\n        if key not in profiles:\n            raise ValueError({\"error\": \"missing\", \"path\": path + [key]})\n\n        node = profiles[key]\n        out = {}\n        for parent in node.get(\"parents\", []):\n            out = merge(out, build(parent, path + [key]))\n        return merge(out, node.get(\"values\", {}))\n\n    results = []\n    for key in p[\"targets\"]:\n        try:\n            results.append({\"ok\": build(key, [])})\n        except ValueError as err:\n            results.append(err.args[0])\n    return results\n```",
+        "usage": {
+          "fresh": 509,
+          "cached": 640,
+          "write": 0,
+          "output": 889
+        },
+        "ms": 3097,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "a0e6da807bca32211e82c17b8fe82490ba2b01fcb330aae5919bca2e4b8e20d8"
+      }
+    },
+    "CH1-R": {
+      "time": "2026-12-29T18:34:36.640Z",
+      "promptSha": "471c6e9a631e83f783bd124fe4698531981321df5137bf906a1c62efbe5042c9",
+      "result": {
+        "text": "```python\nfrom copy import deepcopy\n\n\ndef _is_delete_marker(value):\n    return (\n        isinstance(value, dict)\n        and len(value) == 1\n        and \"$delete\" in value\n        and value[\"$delete\"] is True\n    )\n\n\ndef _merge(base, patch):\n    dest = deepcopy(base) if isinstance(base, dict) else {}\n\n    for key, value in patch.items():\n        if _is_delete_marker(value):\n            dest.pop(key, None)\n        elif isinstance(value, dict):\n            dest[key] = _merge(dest.get(key), value)\n        else:\n            dest[key] = deepcopy(value)\n\n    return dest\n\n\ndef solve(p):\n    profiles = p[\"profiles\"]\n\n    def build(name, path):\n        if name in path:\n            start = path.index(name)\n            raise ValueError({\"error\": \"cycle\", \"path\": path[start:] + [name]})\n\n        if name not in profiles:\n            raise ValueError({\"error\": \"missing\", \"path\": path + [name]})\n\n        profile = profiles[name]\n        result = {}\n\n        for parent in profile.get(\"parents\", []):\n            parent_result = build(parent, path + [name])\n            result = _merge(result, parent_result)\n\n        return _merge(result, profile.get(\"values\", {}))\n\n    results = []\n    for target in p[\"targets\"]:\n        try:\n            results.append({\"ok\": build(target, [])})\n        except ValueError as error:\n            results.append(error.args[0])\n\n    return results\n```",
+        "usage": {
+          "fresh": 370,
+          "cached": 640,
+          "write": 0,
+          "output": 2577
+        },
+        "ms": 8921,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "214303c8e416807b548e86d49a0652236dff99897532ecff3bb2f38a2b151367"
+      }
+    },
+    "DL2-R": {
+      "time": "2026-12-29T18:34:45.567Z",
+      "promptSha": "5c715d748dd606355582e90515220032d072dab1c3ec9276acab223f241e9930",
+      "result": {
+        "text": "def solve(dbs):\n    result = {}\n    for region, conn in dbs.items():\n        net = {}\n        previous = {}\n        first_increase = {}\n        rows = conn.execute(\n            \"select id, customer, day, amount, state from orders \"\n            \"order by day asc, id asc\"\n        )\n        for _id, customer, day, amount, state in rows:\n            if customer is not None and state in (\"paid\", \"return\"):\n                value = 0 if amount is None else amount\n                if state == \"paid\":\n                    net[customer] = net.get(customer, 0) + value\n                else:\n                    net[customer] = net.get(customer, 0) - value\n\n            if (\n                customer is not None\n                and state == \"paid\"\n                and amount is not None\n            ):\n                prev = previous.get(customer)\n                if (\n                    prev is not None\n                    and customer not in first_increase\n                    and amount > prev\n                ):\n                    first_increase[customer] = [\n                        customer,\n                        day,\n                        amount - prev,\n                    ]\n                previous[customer] = amount\n\n        if net:\n            highest = max(net.values())\n            top_group = [\n                [customer, net[customer]]\n                for customer in sorted(net)\n                if net[customer] == highest\n            ]\n        else:\n            top_group = []\n\n        second_group = [\n            first_increase[customer]\n            for customer in sorted(first_increase)\n        ]\n\n        result[region] = [top_group, second_group]\n\n    return result",
+        "usage": {
+          "fresh": 376,
+          "cached": 640,
+          "write": 0,
+          "output": 1773
+        },
+        "ms": 6028,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "29d7e578cd93ad4f07b5964c223a521d65a02696d170689bd662e27387e77c1f"
+      }
+    },
+    "DL2-V": {
+      "time": "2026-12-29T18:34:51.936Z",
+      "promptSha": "fb9a507619bacc8bfe2f6b3f4935fbfbca0de97069ae927268835b9ece210985",
+      "result": {
+        "text": "```python\nfrom collections import defaultdict\n\n\ndef solve(dbs):\n    result = {}\n\n    for region, db in dbs.items():\n        net = defaultdict(int)\n        purchases = defaultdict(list)\n\n        rows = db.execute(\n            \"SELECT id, customer, day, amount, state \"\n            \"FROM orders ORDER BY day ASC, id ASC\"\n        )\n\n        for order_id, customer, day, amount, state in rows:\n            if customer is None:\n                continue\n\n            if state in (\"paid\", \"return\"):\n                value = 0 if amount is None else amount\n                net[customer] += value if state == \"paid\" else -value\n\n                if state == \"paid\" and amount is not None:\n                    purchases[customer].append((order_id, day, amount))\n\n        if net:\n            highest = max(net.values())\n            first_group = [\n                [customer, value]\n                for customer, value in sorted(net.items())\n                if value == highest\n            ]\n        else:\n            first_group = []\n\n        second_group = []\n        for customer in sorted(purchases):\n            records = purchases[customer]\n            for i in range(1, len(records)):\n                previous_amount = records[i - 1][2]\n                current_day = records[i][1]\n                current_amount = records[i][2]\n                if current_amount > previous_amount:\n                    second_group.append([\n                        customer,\n                        current_day,\n                        current_amount - previous_amount,\n                    ])\n                    break\n\n        result[region] = [first_group, second_group]\n\n    return result\n```",
+        "usage": {
+          "fresh": 572,
+          "cached": 640,
+          "write": 0,
+          "output": 1293
+        },
+        "ms": 4607,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "e852b54916976aa8cdd7c5e928f768d078c21f0b5dc4600b5f028239e86d26ef"
+      }
+    },
+    "CL1-V": {
+      "time": "2026-12-29T18:34:57.230Z",
+      "promptSha": "05a307649d51b7ba262dcf4485fad10e6e2c545adc3f89cc3f16562d3a0e4ba6",
+      "result": {
+        "text": "import csv\nimport io\nimport json\n\n\ndef solve(p):\n    argv = p[\"argv\"]\n    opts = {\n        \"format\": \"text\",\n        \"log\": \"info\",\n        \"theme\": \"auto\",\n        \"help\": False,\n        \"no-color\": False,\n    }\n    choices = {\n        \"format\": (\"text\", \"csv\", \"jsonl\"),\n        \"log\": (\"quiet\", \"info\", \"debug\"),\n        \"theme\": (\"auto\", \"light\", \"dark\"),\n    }\n    args = []\n    i = 0\n    while i < len(argv):\n        word = argv[i]\n        i += 1\n        if word == \"--\":\n            args.extend(argv[i:])\n            break\n        if word in (\"-h\", \"--help\", \"--no-color\"):\n            opts[\"no-color\" if word == \"--no-color\" else \"help\"] = True\n        elif word.startswith(\"-\"):\n            opt, sep, value = word.partition(\"=\")\n            key = opt[2:]\n            if not opt.startswith(\"--\") or key not in choices:\n                return {\"code\": 2, \"error\": opt}\n            if not sep:\n                if i == len(argv) or argv[i].startswith(\"-\"):\n                    return {\"code\": 2, \"error\": opt}\n                value = argv[i]\n                i += 1\n            if value not in choices[key]:\n                return {\"code\": 2, \"error\": opt}\n            opts[key] = value\n        else:\n            args.append(word)\n\n    if opts[\"help\"]:\n        return {\n            \"code\": 0,\n            \"help\": [\"format\", \"log\", \"theme\", \"help\", \"no-color\"],\n        }\n\n    fmt = opts[\"format\"]\n    rows = [row for row in p[\"rows\"] if not args or row[0] in args]\n\n    if fmt == \"csv\":\n        stream = io.StringIO(newline=\"\")\n        csv.writer(stream, lineterminator=\"\\n\").writerows([[\"name\", \"qty\"]] + rows)\n        out = stream.getvalue()\n    elif fmt == \"jsonl\":\n        out = \"\".join(\n            json.dumps(\n                {\"name\": name, \"qty\": qty},\n                ensure_ascii=False,\n                separators=(\",\", \":\"),\n            )\n            + \"\\n\"\n            for name, qty in rows\n        )\n    else:\n        out = \"\".join(name + \"=\" + str(qty) + \"\\n\" for name, qty in rows)\n\n    if opts[\"no-color\"] or not p[\"tty\"]:\n        theme = \"none\"\n    elif opts[\"theme\"] == \"auto\":\n        theme = \"dark\"\n    else:\n        theme = opts[\"theme\"]\n\n    logs = {\n        \"quiet\": [],\n        \"info\": [str(len(rows))],\n        \"debug\": [fmt, str(len(rows))],\n    }\n\n    return {\n        \"code\": 0,\n        \"out\": out,\n        \"logs\": logs[opts[\"log\"]],\n        \"theme\": theme,\n    }",
+        "usage": {
+          "fresh": 910,
+          "cached": 768,
+          "write": 0,
+          "output": 2086
+        },
+        "ms": 6301,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "0a058cb3258772576db90121589859cd31e00d78b17d8860b8be7489a4487c87"
+      }
+    },
+    "CL1-R": {
+      "time": "2026-12-29T18:35:03.950Z",
+      "promptSha": "6eef059bc3c2f7f646346d2d8cb72a1e7eab48006c1c6cb5a77b8d7f4932ae7a",
+      "result": {
+        "text": "import json\nimport csv\nimport io\n\n\ndef solve(p):\n    argv = p['argv']\n    opts = {\n        'format': 'text',\n        'log': 'info',\n        'theme': 'auto',\n        'help': False,\n        'no-color': False,\n    }\n    choices = {\n        'format': ('text', 'csv', 'jsonl'),\n        'log': ('quiet', 'info', 'debug'),\n        'theme': ('auto', 'light', 'dark'),\n    }\n\n    args = []\n    i = 0\n    while i < len(argv):\n        word = argv[i]\n        i += 1\n\n        if word == '--':\n            args.extend(argv[i:])\n            break\n\n        if word in ('-h', '--help', '--no-color'):\n            if word == '--no-color':\n                opts['no-color'] = True\n            else:\n                opts['help'] = True\n        elif word.startswith('-'):\n            opt, sep, value = word.partition('=')\n            key = opt[2:]\n            if not opt.startswith('--') or key not in choices:\n                return {'code': 2, 'error': opt}\n\n            if not sep:\n                if i == len(argv) or argv[i].startswith('-'):\n                    return {'code': 2, 'error': opt}\n                value = argv[i]\n                i += 1\n\n            if value not in choices[key]:\n                return {'code': 2, 'error': opt}\n            opts[key] = value\n        else:\n            args.append(word)\n\n    if opts['help']:\n        return {'code': 0, 'help': ['format', 'log', 'theme', 'help', 'no-color']}\n\n    fmt = opts['format']\n    rows = [x for x in p['rows'] if not args or x[0] in args]\n\n    if fmt == 'csv':\n        s = io.StringIO(newline='')\n        csv.writer(s, lineterminator='\\n').writerows([['name', 'qty']] + rows)\n        out = s.getvalue()\n    elif fmt == 'jsonl':\n        out = ''.join(\n            json.dumps(\n                {'name': n, 'qty': q},\n                ensure_ascii=False,\n                separators=(',', ':')\n            ) + '\\n'\n            for n, q in rows\n        )\n    else:\n        out = ''.join(n + '=' + str(q) + '\\n' for n, q in rows)\n\n    theme = (\n        'none'\n        if opts['no-color'] or not p['tty']\n        else ('dark' if opts['theme'] == 'auto' else opts['theme'])\n    )\n\n    logs = {\n        'quiet': [],\n        'info': [str(len(rows))],\n        'debug': [fmt, str(len(rows))],\n    }\n\n    return {\n        'code': 0,\n        'out': out,\n        'logs': logs[opts['log']],\n        'theme': theme,\n    }",
+        "usage": {
+          "fresh": 736,
+          "cached": 768,
+          "write": 0,
+          "output": 2879
+        },
+        "ms": 9153,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 32768,
+        "reason": "completed",
+        "receipt": "bc35238ee9c8b6e149af3a5a05442e63a699413528ead964660097e9fed5d36f"
+      }
+    }
+  },
+  "jobs": {
+    "DH2-S": {
+      "task": "DH2",
+      "arm": "S",
+      "source": "def solve(p):\n    snapshot,end=p['snapshot'],p['end']\n    stock=p['stock'].copy()\n    events={}\n    for row in p['events']:\n        key,v=row[:2]\n        if key not in events or v>events[key][1]:\n            events[key]=row\n    problems=[]\n    for key,v,t,op,loc,dest,amount,void in sorted(events.values(),key=lambda r:(r[2],r[0])):\n        if void or not snapshot<=t<=end:continue\n        if loc not in stock or op=='move' and (dest==loc or dest not in stock):\n            problems.append([key,'site'])\n        elif amount<0 or amount==0 and op!='count':\n            problems.append([key,'qty'])\n        elif op in ('sale','move') and stock[loc]<amount:\n            problems.append([key,'short'])\n        elif op=='move':\n            stock[loc]-=amount\n            stock[dest]+=amount\n        elif op=='sale':stock[loc]-=amount\n        elif op=='count':stock[loc]=amount\n        else:stock[loc]+=amount\n    return {'stock':[[k,v] for k,v in sorted(stock.items())],'issues':problems}\n",
+      "ticket": "3221695d-d895-499f-97b0-5a4830b83bc7",
+      "artifact": "f6dd7a54764315eccc9c21f97bff77b7c5d874024f7a6434479e1876d550d855",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "seeded",
+      "events": []
+    },
+    "CH2-S": {
+      "task": "CH2",
+      "arm": "S",
+      "source": "def solve(p):\n    orders={}\n    seen=set()\n    errors=[]\n    for i,(eid,oid,action,n) in enumerate(p):\n        if eid in seen:continue\n        if oid in orders or action==\"open\":seen.add(eid)\n        o=orders.get(oid)\n        if action=='open':\n            if o or n<=0:errors.append(i)\n            else:orders[oid]={'total':n,'received':0,'refunded':0,'void':False}\n        elif not o or o['void']:errors.append(i)\n        elif action=='cancel' and n==0 and o['received']==o['refunded']:\n            o['void']=True\n        elif action=='pay' and 0<n<=o['total']-o['received']:\n            o['received']+=n\n        elif action=='return' and 0<n<=o['received']-o['refunded']:\n            o['refunded']+=n\n        else:errors.append(i)\n    ledger=[]\n    for oid,o in sorted(orders.items()):\n        net=o['received']-o['refunded']\n        due=0 if o['void'] else o['total']-o['received']\n        if o['void']:status='void'\n        elif o['refunded']>0:status='returned' if net==0 else 'partial_returned'\n        elif o['received']==0:status='open'\n        else:status='paid' if not due else 'partial'\n        ledger.append([oid,status,net,due])\n    return {'ledger':ledger,'net':sum(x[2] for x in ledger),'errors':errors}\n",
+      "ticket": "84e5c7d2-4d77-415c-bd66-5d2a7c1687f3",
+      "artifact": "78e1de8b101e94c76af44d3ba38ce96349eb2d664c5f8cdc437a290d2a524b28",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "seeded",
+      "events": []
+    },
+    "DL1-S": {
+      "task": "DL1",
+      "arm": "S",
+      "source": "from datetime import datetime,timedelta\nfrom decimal import Decimal as D, ROUND_HALF_UP\n\n\ndef solve(p):\n    results=[]\n    for name,offset,rows in sorted(p['regions']):\n        latest={}\n        for key,v,t,q,m,unit,void in rows:\n            if key not in latest or v>latest[key][0]:\n                latest[key]=v,t,q,m,unit,void\n        n=u=cents=0\n        for v,t,q,m,unit,void in latest.values():\n            day=datetime.fromisoformat(t)+timedelta(minutes=offset)\n            if not void and day.strftime('%Y-%m')==p['month']:\n                n+=1\n                u+=q\n                cents+=int((D(m)*q*100).quantize(D(1),rounding=ROUND_HALF_UP))\n        results.append([name,n,u,cents])\n    return results\n",
+      "ticket": "d95741bd-6be8-469d-911b-c393e6254861",
+      "artifact": "18778e60c0e2f185692a0df2bc6ce55c253b5044a309bd22e7cecdb41f403d42",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "seeded",
+      "events": []
+    },
+    "CL2-S": {
+      "task": "CL2",
+      "arm": "S",
+      "source": "from decimal import Decimal as D, ROUND_HALF_UP\nfrom datetime import datetime, timedelta, timezone\nimport re\n\n\ndef fixed(value,places):\n    num=value.quantize(D(1).scaleb(-places), rounding=ROUND_HALF_UP)\n    return format(abs(num) if num==0 else num, ',.'+str(places)+'f')\n\n\ndef fmt(item):\n    op,x,y=item\n    if op=='date':\n        if not re.fullmatch(r'\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\dZ',x) or abs(y)>840:\n            raise ValueError()\n        return (datetime.strptime(x,'%Y-%m-%dT%H:%MZ')+timedelta(minutes=y)).date().isoformat()\n    if op=='bytes':\n        if type(x) is not int or x<0 or y not in ('SI','IEC'):\n            raise ValueError()\n        units=['B','kB','MB','GB'] if y=='SI' else ['B','KiB','MiB','GiB']\n        step=1000 if y=='SI' else 1024\n        v=D(x);i=0\n        while i<3 and v.quantize(D('0.1'), rounding=ROUND_HALF_UP)>=step:\n            i+=1;v/=step\n        return (str(x) if i==0 else fixed(v,1))+' '+units[i]\n    if op=='money':\n        if not re.fullmatch(r'[+-]?[0-9]+(?:\\.[0-9]+)?',x):\n            raise ValueError()\n        return y+' '+fixed(D(x),{'USD':2,'CNY':2,'JPY':0}[y])\n    if op=='label':\n        if y<0:raise ValueError()\n        s=' '.join(x.split())\n        if len(s)<=y:return s\n        return s[:y-1]+'…' if y else ''\n    raise ValueError()\n\n\ndef solve(p):\n    result=[]\n    for item in p:\n        try:result.append(fmt(item))\n        except (ValueError,TypeError,KeyError,OverflowError):result.append(None)\n    return result\n",
+      "ticket": "cb5e9748-32c0-40f0-83dc-3a7a933592c6",
+      "artifact": "8e8f871db4a7464d4bbe3caf3647715ec1170811a216f02451252538e469ba05",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "seeded",
+      "events": []
+    },
+    "DH1-S": {
+      "task": "DH1",
+      "arm": "S",
+      "source": "from collections import defaultdict\nfrom decimal import Decimal, ROUND_HALF_UP\n\n\ndef solve(p):\n    def versions(rows):\n        current={}\n        for key,version,*item in rows:\n            if key not in current or current[key][0]<version:\n                current[key]=[version,*item]\n        return {k:v[1:] for k,v in current.items() if v[-1] is not True}\n    orders=versions(p['orders'])\n    payments=versions(p['payments'])\n    refunds=versions(p['refunds'])\n    months=defaultdict(lambda:[0,0])\n    problems=[]\n    def record(table,key,day,currency,amount):\n        rates=[(t,v) for cur,t,v in p['rates'] if cur==currency and t<=day]\n        if currency!='CNY' and not rates:\n            problems.append(table+':'+key)\n            return\n        rate=Decimal(1) if currency=='CNY' else Decimal(max(rates)[1])\n        n=int((Decimal(amount)*rate).quantize(Decimal('1'),rounding=ROUND_HALF_UP))\n        months[day[:7]][int(table=='R')]+=n\n    for key,(oid,day,amt,_) in payments.items():\n        if oid in orders:\n            record('P',key,day,orders[oid][0],amt)\n    for key,(pid,day,amt,_) in refunds.items():\n        if pid in payments and payments[pid][0] in orders:\n            record('R',key,payments[pid][1],orders[payments[pid][0]][0],amt)\n    return {'months':[[k,a,b,a-b] for k,(a,b) in sorted(months.items())],\n            'missing':sorted(problems)}\n",
+      "ticket": "965d1374-47a6-4c01-8aaf-cf53d69c9a5c",
+      "artifact": "37564f304482bfaf6aca4ff91b5443b4916fe37cd1ce143d378e01252976eab6",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "seeded",
+      "events": []
+    },
+    "CH1-S": {
+      "task": "CH1",
+      "arm": "S",
+      "source": "from copy import deepcopy\n\n\ndef merge(base,patch):\n    dest=deepcopy(base) if isinstance(base,dict) else {}\n    for k,v in patch.items():\n        if v=={'$delete':True} and isinstance(v,dict) and v['$delete'] is True:\n            dest.pop(k,None)\n        elif isinstance(v,dict):\n            dest[k]=merge(dest.get(k),v)\n        else:\n            dest[k]=deepcopy(v)\n    return dest\n\n\ndef solve(p):\n    profiles=p['profiles']\n    def build(key,path):\n        if key in path:\n            raise ValueError({'error':'cycle','path':path+[key]})\n        if key not in profiles:\n            raise ValueError({'error':'missing','path':path+[key]})\n        node=profiles[key]\n        out={}\n        for parent in node.get('parents',[]):\n            out=merge(out,build(parent,path+[key]))\n        return merge(out,node.get('values',{}))\n    results=[]\n    for key in p['targets']:\n        try:results.append({'ok':build(key,[])})\n        except ValueError as err:results.append(err.args[0])\n    return results\n",
+      "ticket": "fc5227b9-e44b-476b-ad3c-0b6f52a38c24",
+      "artifact": "3c5bf4221a036c4366be3030bcf2db44e1bd7e642b20b76f1e8f07ebbdc6a9d5",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "seeded",
+      "events": []
+    },
+    "DL2-S": {
+      "task": "DL2",
+      "arm": "S",
+      "source": "from collections import defaultdict\n\ndef solve(dbs):\n    result={}\n    for name,db in dbs.items():\n        net=defaultdict(int)\n        orders=defaultdict(list)\n        for _,customer,day,value,state in db.execute(\"select * from orders order by day,id\"):\n            if customer is None or state not in ('paid','return'):continue\n            net[customer]+=(value or 0)*(1 if state=='paid' else -1)\n            if state=='paid':\n                orders[customer].append([day,value or 0])\n        top=[[key,n] for key,n in sorted(net.items()) if n==max(net.values())]\n        increase=[]\n        for key,purchases in sorted(orders.items()):\n            for i in range(1,len(purchases)):\n                if purchases[i][1]>purchases[i-1][1]:\n                    increase.append([key,purchases[i][0],purchases[i][1]-purchases[i-1][1]])\n                    break\n        result[name]=[top,increase]\n    return result\n",
+      "ticket": "dbccfd80-7762-432b-9769-5f0552a98e5f",
+      "artifact": "9254e91783e7f93da48153550b066d600c6e1d20303a23f9d5e9748089d3836d",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "seeded",
+      "events": []
+    },
+    "CL1-S": {
+      "task": "CL1",
+      "arm": "S",
+      "source": "import json\nimport csv\nimport io\n\n\ndef solve(p):\n    argv=p['argv']\n    opts={'format':'text','log':'info','theme':'auto','help':False,'no-color':False}\n    choices={'format':('text','csv','jsonl'),'log':('quiet','info','debug'),'theme':('auto','light','dark')}\n    args=[]\n    i=0\n    while i<len(argv):\n        word=argv[i]; i+=1\n        if word=='--':\n            args.extend(argv[i:]);break\n        if word in ('-h','--help','--no-color'):\n            opts['no-color' if word=='--no-color' else 'help']=True\n        elif word.startswith('-'):\n            opt,sep,value=word.partition('=')\n            key=opt[2:]\n            if not opt.startswith('--') or key not in choices:\n                return {'code':2,'error':opt}\n            if not sep:\n                if i==len(argv) or argv[i].startswith('-'):\n                    return {'code':2,'error':opt}\n                value=argv[i];i+=1\n            if value not in choices[key]:\n                return {'code':2,'error':opt}\n            opts[key]=value\n        else: args.append(word)\n    if opts['help']:\n        return {'code':0,'help':['format','log','theme','help','no-color']}\n    fmt=opts['format']\n    rows=[x for x in p['rows'] if not args or x[0] in args]\n    if fmt=='csv':\n        s=io.StringIO(newline='')\n        csv.writer(s,lineterminator='\\n').writerows([['name','qty']]+rows)\n        out=s.getvalue()\n    elif fmt=='jsonl':\n        out=''.join(json.dumps({'name':n,'qty':q},ensure_ascii=True,separators=(',',':'))+'\\n' for n,q in rows)\n    else:\n        out=''.join(n+'='+str(q)+'\\n' for n,q in rows)\n    color='none' if opts['no-color'] or not p['tty'] else ('dark' if opts['theme']=='auto' else opts['theme'])\n    logs={'quiet':[], 'info':[str(len(rows))], 'debug':[fmt,str(len(rows))]}\n    return {'code':0,'out':out,'logs':logs[opts['log']],'theme':color}\n",
+      "ticket": "1b4d0feb-b9b4-4932-b38c-3ba3684431d1",
+      "artifact": "19d773ffdd03bef06d4e5d8b93b8fdedf514a1dbdfab178f670f6dbc15c0936a",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "seeded",
+      "events": []
+    },
+    "DH2-R": {
+      "task": "DH2",
+      "arm": "R",
+      "ticket": "7f4f75eb-faab-4344-b10a-b05f2748ef4f",
+      "source": "def solve(p):\n    snapshot = p['snapshot']\n    end = p['end']\n    stock = p['stock'].copy()\n\n    latest = {}\n    for row in p['events']:\n        event_id, version = row[0], row[1]\n        if event_id not in latest or version > latest[event_id][1]:\n            latest[event_id] = row\n\n    issues = []\n    ordered = sorted(latest.values(), key=lambda row: (row[2], row[0]))\n\n    for event_id, version, time, op, source, dest, amount, void in ordered:\n        if void or not (snapshot < time <= end):\n            continue\n\n        if source not in stock or (\n            op == 'move' and (dest not in stock or dest == source)\n        ):\n            issues.append([event_id, 'site'])\n        elif amount < 0 or (amount == 0 and op != 'count'):\n            issues.append([event_id, 'qty'])\n        elif op in ('sale', 'move') and stock[source] < amount:\n            issues.append([event_id, 'short'])\n        elif op == 'move':\n            stock[source] -= amount\n            stock[dest] += amount\n        elif op == 'sale':\n            stock[source] -= amount\n        elif op == 'in':\n            stock[source] += amount\n        elif op == 'count':\n            stock[source] = amount\n\n    return {\n        'stock': [[name, value] for name, value in sorted(stock.items())],\n        'issues': issues,\n    }\n",
+      "artifact": "de1569344af7dfb4827fc80d8308ff9e148058d27dd3b7bd0e446097af407d4e",
+      "ms": 3207,
+      "verificationMs": 0,
+      "reason": "reviewed",
+      "events": []
+    },
+    "DH2-V": {
+      "task": "DH2",
+      "arm": "V",
+      "ticket": "e6acb9d1-440a-4d19-97a3-ddcf751e1ce8",
+      "source": "def solve(p):\n    snapshot = p['snapshot']\n    end = p['end']\n    stock = p['stock'].copy()\n\n    latest = {}\n    for row in p['events']:\n        event_id, version = row[:2]\n        if event_id not in latest or version > latest[event_id][1]:\n            latest[event_id] = row\n\n    issues = []\n    ordered = sorted(latest.values(), key=lambda r: (r[2], r[0]))\n\n    for event_id, version, time, op, source, dest, amount, revoked in ordered:\n        if revoked or not (snapshot < time <= end):\n            continue\n\n        if source not in stock or (op == 'move' and (dest == source or dest not in stock)):\n            issues.append([event_id, 'site'])\n        elif amount < 0 or (amount == 0 and op != 'count'):\n            issues.append([event_id, 'qty'])\n        elif op in ('sale', 'move') and stock[source] < amount:\n            issues.append([event_id, 'short'])\n        elif op == 'move':\n            stock[source] -= amount\n            stock[dest] += amount\n        elif op == 'sale':\n            stock[source] -= amount\n        elif op == 'count':\n            stock[source] = amount\n        else:  # in\n            stock[source] += amount\n\n    return {\n        'stock': [[name, quantity] for name, quantity in sorted(stock.items())],\n        'issues': issues\n    }\n",
+      "artifact": "f5abffc287e46a7f8ca2ce756d0d464094f71d910bef741972b3d50dbc9b8628",
+      "ms": 2388,
+      "verificationMs": 661,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "DH2",
+            "revision": 1,
+            "checkSetId": "cc8e387a206500eba5a88812fe208d2fbb748ea889c3d4eccba843c65c4690ea"
+          },
+          "round": 0,
+          "action": "repair",
+          "artifact": "f6dd7a54764315eccc9c21f97bff77b7c5d874024f7a6434479e1876d550d855",
+          "passed": [
+            true,
+            false,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "DH2",
+            "revision": 1,
+            "checkSetId": "cc8e387a206500eba5a88812fe208d2fbb748ea889c3d4eccba843c65c4690ea"
+          },
+          "round": 1,
+          "action": "accept",
+          "artifact": "f5abffc287e46a7f8ca2ce756d0d464094f71d910bef741972b3d50dbc9b8628",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "DH2",
+            "revision": 1,
+            "checkSetId": "cc8e387a206500eba5a88812fe208d2fbb748ea889c3d4eccba843c65c4690ea"
+          },
+          "round": 1,
+          "action": "deliver",
+          "artifact": "f5abffc287e46a7f8ca2ce756d0d464094f71d910bef741972b3d50dbc9b8628",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CH2-V": {
+      "task": "CH2",
+      "arm": "V",
+      "ticket": "27168cfe-bfe2-4b6b-bec1-858325df2439",
+      "source": "def solve(p):\n    orders = {}\n    seen = set()\n    errors = []\n\n    for i, (eid, oid, action, n) in enumerate(p):\n        if eid in seen:\n            continue\n        seen.add(eid)\n\n        o = orders.get(oid)\n\n        if action == 'open':\n            if o is not None or n <= 0:\n                errors.append(i)\n            else:\n                orders[oid] = {\n                    'total': n,\n                    'received': 0,\n                    'refunded': 0,\n                    'void': False\n                }\n        elif o is None or o['void']:\n            errors.append(i)\n        elif action == 'cancel' and n == 0 and o['received'] == o['refunded']:\n            o['void'] = True\n        elif action == 'pay' and 0 < n <= o['total'] - o['received']:\n            o['received'] += n\n        elif action == 'return' and 0 < n <= o['received'] - o['refunded']:\n            o['refunded'] += n\n        else:\n            errors.append(i)\n\n    ledger = []\n    for oid, o in sorted(orders.items()):\n        net = o['received'] - o['refunded']\n        due = 0 if o['void'] else o['total'] - o['received']\n\n        if o['void']:\n            status = 'void'\n        elif o['refunded'] > 0:\n            status = 'returned' if net == 0 else 'partial_returned'\n        elif o['received'] == 0:\n            status = 'open'\n        elif due == 0:\n            status = 'paid'\n        else:\n            status = 'partial'\n\n        ledger.append([oid, status, net, due])\n\n    return {\n        'ledger': ledger,\n        'net': sum(item[2] for item in ledger),\n        'errors': errors\n    }\n",
+      "artifact": "c5048155e8af732309e027963bbef379f1b4cfc271e9a2830cbe3a19af7e4246",
+      "ms": 3922,
+      "verificationMs": 722,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "CH2",
+            "revision": 1,
+            "checkSetId": "ea8ae169bc942ace76d9a0ed3a7dc01159dba3ac2ec41b00b8f9288f8b255062"
+          },
+          "round": 0,
+          "action": "repair",
+          "artifact": "78e1de8b101e94c76af44d3ba38ce96349eb2d664c5f8cdc437a290d2a524b28",
+          "passed": [
+            true,
+            false,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "CH2",
+            "revision": 1,
+            "checkSetId": "ea8ae169bc942ace76d9a0ed3a7dc01159dba3ac2ec41b00b8f9288f8b255062"
+          },
+          "round": 1,
+          "action": "accept",
+          "artifact": "c5048155e8af732309e027963bbef379f1b4cfc271e9a2830cbe3a19af7e4246",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "CH2",
+            "revision": 1,
+            "checkSetId": "ea8ae169bc942ace76d9a0ed3a7dc01159dba3ac2ec41b00b8f9288f8b255062"
+          },
+          "round": 1,
+          "action": "deliver",
+          "artifact": "c5048155e8af732309e027963bbef379f1b4cfc271e9a2830cbe3a19af7e4246",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CH2-R": {
+      "task": "CH2",
+      "arm": "R",
+      "ticket": "4aef5bb3-c60f-4787-a7c8-569c355b46ac",
+      "source": "def solve(p):\n    orders = {}\n    seen = set()\n    errors = []\n\n    for i, (eid, oid, action, n) in enumerate(p):\n        if eid in seen:\n            continue\n        seen.add(eid)\n\n        if action == 'open':\n            if oid in orders or n <= 0:\n                errors.append(i)\n            else:\n                orders[oid] = {\n                    'total': n,\n                    'received': 0,\n                    'refunded': 0,\n                    'void': False\n                }\n            continue\n\n        order = orders.get(oid)\n        if order is None or order['void']:\n            errors.append(i)\n            continue\n\n        if action == 'cancel':\n            if n == 0 and order['received'] == order['refunded']:\n                order['void'] = True\n            else:\n                errors.append(i)\n        elif action == 'pay':\n            if 0 < n <= order['total'] - order['received']:\n                order['received'] += n\n            else:\n                errors.append(i)\n        elif action == 'return':\n            if 0 < n <= order['received'] - order['refunded']:\n                order['refunded'] += n\n            else:\n                errors.append(i)\n        else:\n            errors.append(i)\n\n    ledger = []\n    for oid, order in sorted(orders.items()):\n        net = order['received'] - order['refunded']\n        due = 0 if order['void'] else order['total'] - order['received']\n\n        if order['void']:\n            status = 'void'\n        elif order['refunded'] > 0:\n            status = 'returned' if net == 0 else 'partial_returned'\n        elif order['received'] == 0:\n            status = 'open'\n        elif due == 0:\n            status = 'paid'\n        else:\n            status = 'partial'\n\n        ledger.append([oid, status, net, due])\n\n    return {\n        'ledger': ledger,\n        'net': sum(row[2] for row in ledger),\n        'errors': errors\n    }\n",
+      "artifact": "226299b3a2d0bad6df0fe30e964c74c152777605d0efe9d1ea04f89825aac1b4",
+      "ms": 3625,
+      "verificationMs": 0,
+      "reason": "reviewed",
+      "events": []
+    },
+    "DL1-R": {
+      "task": "DL1",
+      "arm": "R",
+      "ticket": "3ec43452-72fe-429b-8f07-3b2542624ae8",
+      "source": "from datetime import datetime, timedelta\nfrom decimal import Decimal, ROUND_HALF_UP\n\n\ndef solve(p):\n    target_year, target_month = map(int, p[\"month\"].split(\"-\"))\n    results = []\n\n    for name, offset, rows in sorted(p[\"regions\"], key=lambda r: r[0]):\n        latest = {}\n\n        for order_id, version, utc_time, qty, price, unit, voided in rows:\n            previous = latest.get(order_id)\n            if previous is None or version > previous[0]:\n                latest[order_id] = (\n                    version, utc_time, qty, price, unit, voided\n                )\n\n        line_count = 0\n        pieces = 0\n        cents = 0\n        delta = timedelta(minutes=offset)\n\n        for _, utc_time, qty, price, unit, voided in latest.values():\n            local_time = datetime.fromisoformat(utc_time) + delta\n\n            if voided or (local_time.year, local_time.month) != (\n                target_year,\n                target_month,\n            ):\n                continue\n\n            line_count += 1\n            pieces += qty * 12 if unit == \"box\" else qty\n            cents += int(\n                (Decimal(price) * qty * 100).quantize(\n                    Decimal(1), rounding=ROUND_HALF_UP\n                )\n            )\n\n        results.append([name, line_count, pieces, cents])\n\n    return results\n",
+      "artifact": "f01b67cbb5067ff04330239fea1f74085fdb940977be571eaedcb01b6080b948",
+      "ms": 10672,
+      "verificationMs": 0,
+      "reason": "reviewed",
+      "events": []
+    },
+    "DL1-V": {
+      "task": "DL1",
+      "arm": "V",
+      "ticket": "5daa6688-b920-43ae-97fb-a3650b07301e",
+      "source": "from datetime import datetime, timedelta\nfrom decimal import Decimal, localcontext, ROUND_HALF_UP\n\n\ndef _round_cents(qty, price):\n    amount = Decimal(price)\n    with localcontext() as ctx:\n        ctx.prec = (\n            len(price)\n            + len(str(abs(qty)))\n            + abs(amount.adjusted())\n            + 100\n        )\n        value = (amount * qty * 100).quantize(\n            Decimal(1), rounding=ROUND_HALF_UP\n        )\n        return int(value)\n\n\ndef solve(p):\n    target_year, target_month = map(int, p['month'].split('-'))\n    results = []\n\n    for name, offset, rows in sorted(p['regions'], key=lambda region: region[0]):\n        latest = {}\n\n        for key, version, timestamp, qty, price, unit, void in rows:\n            if key not in latest or version > latest[key][0]:\n                latest[key] = (version, timestamp, qty, price, unit, void)\n\n        valid_rows = 0\n        pieces = 0\n        cents = 0\n\n        for version, timestamp, qty, price, unit, void in latest.values():\n            local_time = datetime.fromisoformat(timestamp) + timedelta(minutes=offset)\n            if (\n                not void\n                and local_time.year == target_year\n                and local_time.month == target_month\n            ):\n                valid_rows += 1\n                pieces += qty * 12 if unit == 'box' else qty\n                cents += _round_cents(qty, price)\n\n        results.append([name, valid_rows, pieces, cents])\n\n    return results\n",
+      "artifact": "b235ced87cfda8641e801be7fdeb2c2b9be8978572fd1a30ce710b8952fdba58",
+      "ms": 8302,
+      "verificationMs": 672,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "DL1",
+            "revision": 1,
+            "checkSetId": "781206228d5aacca154267f7b27241371d2565f63c7621187d1c4d190116fd90"
+          },
+          "round": 0,
+          "action": "repair",
+          "artifact": "18778e60c0e2f185692a0df2bc6ce55c253b5044a309bd22e7cecdb41f403d42",
+          "passed": [
+            false,
+            true,
+            true,
+            true,
+            true,
+            false
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "DL1",
+            "revision": 1,
+            "checkSetId": "781206228d5aacca154267f7b27241371d2565f63c7621187d1c4d190116fd90"
+          },
+          "round": 1,
+          "action": "accept",
+          "artifact": "b235ced87cfda8641e801be7fdeb2c2b9be8978572fd1a30ce710b8952fdba58",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "DL1",
+            "revision": 1,
+            "checkSetId": "781206228d5aacca154267f7b27241371d2565f63c7621187d1c4d190116fd90"
+          },
+          "round": 1,
+          "action": "deliver",
+          "artifact": "b235ced87cfda8641e801be7fdeb2c2b9be8978572fd1a30ce710b8952fdba58",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CL2-V": {
+      "task": "CL2",
+      "arm": "V",
+      "ticket": "1aba6dbd-3fd1-49d4-a67c-b766a6b64c64",
+      "source": "from datetime import datetime, timedelta\nfrom decimal import Decimal, ROUND_HALF_EVEN, localcontext\nimport re\n\n\n_DATE_RE = re.compile(\n    r\"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})Z\"\n)\n_MONEY_RE = re.compile(r\"[+-]?[0-9]+(?:\\.[0-9]+)?\")\n\n\ndef _format_fixed(value, places):\n    with localcontext() as ctx:\n        ctx.prec = 80\n        quantum = Decimal(1).scaleb(-places)\n        number = value.quantize(quantum, rounding=ROUND_HALF_EVEN)\n        if number == 0:\n            number = abs(number)\n        return format(number, \",.\" + str(places) + \"f\")\n\n\ndef _format_item(item):\n    op, x, y = item\n\n    if op == \"date\":\n        if type(x) is not str or type(y) is not int or abs(y) > 840:\n            raise ValueError\n        match = _DATE_RE.fullmatch(x)\n        if match is None:\n            raise ValueError\n        year, month, day, hour, minute = map(int, match.groups())\n        value = datetime(year, month, day, hour, minute)\n        value += timedelta(minutes=y)\n        return value.date().isoformat()\n\n    if op == \"bytes\":\n        if type(x) is not int or x < 0 or x > 10**15:\n            raise ValueError\n        if type(y) is not str or y not in (\"SI\", \"IEC\"):\n            raise ValueError\n\n        if y == \"SI\":\n            units = (\"B\", \"kB\", \"MB\", \"GB\")\n            step = 1000\n        else:\n            units = (\"B\", \"KiB\", \"MiB\", \"GiB\")\n            step = 1024\n\n        with localcontext() as ctx:\n            ctx.prec = 80\n            base = Decimal(x)\n            step_decimal = Decimal(step)\n            quantum = Decimal(\"0.1\")\n\n            unit_index = 3\n            display = None\n            for index in range(3):\n                scaled = base / (step_decimal**index)\n                rounded = scaled.quantize(quantum, rounding=ROUND_HALF_EVEN)\n                if rounded < step_decimal:\n                    unit_index = index\n                    display = rounded\n                    break\n\n            if unit_index == 3:\n                scaled = base / (step_decimal**3)\n                display = scaled.quantize(\n                    quantum, rounding=ROUND_HALF_EVEN\n                )\n\n            if unit_index == 0:\n                return str(x) + \" B\"\n\n            return format(display, \",.1f\") + \" \" + units[unit_index]\n\n    if op == \"money\":\n        if type(x) is not str or type(y) is not str:\n            raise ValueError\n        if _MONEY_RE.fullmatch(x) is None:\n            raise ValueError\n        if sum(\"0\" <= char <= \"9\" for char in x) > 18:\n            raise ValueError\n\n        if y == \"JPY\":\n            places = 0\n        elif y in (\"USD\", \"CNY\"):\n            places = 2\n        else:\n            raise ValueError\n\n        with localcontext() as ctx:\n            ctx.prec = 80\n            value = Decimal(x)\n        return y + \" \" + _format_fixed(value, places)\n\n    if op == \"label\":\n        if type(x) is not str or type(y) is not int or y < 0:\n            raise ValueError\n        text = \" \".join(x.split())\n        if y == 0:\n            return \"\"\n        if len(text) <= y:\n            return text\n        return text[: y - 1] + \"…\"\n\n    raise ValueError\n\n\ndef solve(p):\n    result = []\n    for item in p:\n        try:\n            result.append(_format_item(item))\n        except Exception:\n            result.append(None)\n    return result\n",
+      "artifact": "a9e83b2e3d213495db394b2a9db19fb0e154a7430d82c6ead79cc280e1c0dcfa",
+      "ms": 32838,
+      "verificationMs": 667,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "CL2",
+            "revision": 1,
+            "checkSetId": "cd8b4a1f7ddad3358e10a87b331338d3c772743c3732434c45aaf4be90f10020"
+          },
+          "round": 0,
+          "action": "repair",
+          "artifact": "8e8f871db4a7464d4bbe3caf3647715ec1170811a216f02451252538e469ba05",
+          "passed": [
+            true,
+            false,
+            true,
+            false,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "CL2",
+            "revision": 1,
+            "checkSetId": "cd8b4a1f7ddad3358e10a87b331338d3c772743c3732434c45aaf4be90f10020"
+          },
+          "round": 1,
+          "action": "accept",
+          "artifact": "a9e83b2e3d213495db394b2a9db19fb0e154a7430d82c6ead79cc280e1c0dcfa",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "CL2",
+            "revision": 1,
+            "checkSetId": "cd8b4a1f7ddad3358e10a87b331338d3c772743c3732434c45aaf4be90f10020"
+          },
+          "round": 1,
+          "action": "deliver",
+          "artifact": "a9e83b2e3d213495db394b2a9db19fb0e154a7430d82c6ead79cc280e1c0dcfa",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CL2-R": {
+      "task": "CL2",
+      "arm": "R",
+      "ticket": "173ef213-7bf1-411c-b99f-290b3b3e36cb",
+      "source": "from decimal import Decimal, localcontext, ROUND_HALF_EVEN\nfrom datetime import datetime, timedelta\nimport re\n\n_DATE_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z')\n_MONEY_RE = re.compile(r'[+-]?[0-9]+(?:\\.[0-9]+)?')\n_CURRENCY_PLACES = {'USD': 2, 'CNY': 2, 'JPY': 0}\n\n\ndef _fixed(value, places):\n    with localcontext() as ctx:\n        ctx.prec = 80\n        unit = Decimal(1).scaleb(-places)\n        rounded = value.quantize(unit, rounding=ROUND_HALF_EVEN)\n        if rounded == 0:\n            rounded = abs(rounded)\n        return format(rounded, ',.' + str(places) + 'f')\n\n\ndef _fmt_date(x, y):\n    if type(x) is not str or _DATE_RE.fullmatch(x) is None:\n        raise ValueError\n    if type(y) is not int or y < -840 or y > 840:\n        raise ValueError\n    dt = datetime.strptime(x, '%Y-%m-%dT%H:%MZ')\n    dt = dt + timedelta(minutes=y)\n    return dt.date().isoformat()\n\n\ndef _fmt_bytes(x, y):\n    if type(x) is not int or x < 0 or x > 10 ** 15:\n        raise ValueError\n    if y == 'SI':\n        base = 1000\n        units = ('B', 'kB', 'MB', 'GB')\n    elif y == 'IEC':\n        base = 1024\n        units = ('B', 'KiB', 'MiB', 'GiB')\n    else:\n        raise ValueError\n\n    with localcontext() as ctx:\n        ctx.prec = 80\n        dec_x = Decimal(x)\n        i = 0\n        while i < 3:\n            v = dec_x / Decimal(base ** i)\n            rounded = v.quantize(Decimal('0.1'), rounding=ROUND_HALF_EVEN)\n            if rounded < Decimal(base):\n                break\n            i += 1\n\n        if i == 0:\n            return str(x) + ' ' + units[0]\n\n        v = dec_x / Decimal(base ** i)\n        return _fixed(v, 1) + ' ' + units[i]\n\n\ndef _fmt_money(x, y):\n    if type(x) is not str or _MONEY_RE.fullmatch(x) is None:\n        raise ValueError\n\n    digits = x[1:] if x[0] in '+-' else x\n    digits = digits.replace('.', '')\n    if len(digits) > 18:\n        raise ValueError\n\n    if type(y) is not str or y not in _CURRENCY_PLACES:\n        raise ValueError\n\n    places = _CURRENCY_PLACES[y]\n    return y + ' ' + _fixed(Decimal(x), places)\n\n\ndef _fmt_label(x, y):\n    if type(x) is not str:\n        raise ValueError\n    if type(y) is not int or y < 0:\n        raise ValueError\n\n    s = ' '.join(x.split())\n    if len(s) <= y:\n        return s\n    if y == 0:\n        return ''\n    return s[:y - 1] + '…'\n\n\ndef _fmt(item):\n    op, x, y = item\n    if op == 'date':\n        return _fmt_date(x, y)\n    if op == 'bytes':\n        return _fmt_bytes(x, y)\n    if op == 'money':\n        return _fmt_money(x, y)\n    if op == 'label':\n        return _fmt_label(x, y)\n    raise ValueError\n\n\ndef solve(p):\n    result = []\n    for item in p:\n        try:\n            result.append(_fmt(item))\n        except (ValueError, TypeError, KeyError, ArithmeticError):\n            result.append(None)\n    return result\n",
+      "artifact": "64a7289934e77d093280da65495af86f0a2b85a930f3514735b87a06a7a59e14",
+      "ms": 41885,
+      "verificationMs": 0,
+      "reason": "reviewed",
+      "events": []
+    },
+    "DH1-R": {
+      "task": "DH1",
+      "arm": "R",
+      "ticket": "4e9c758a-72ac-4487-86a9-8ea91fe6bcb6",
+      "source": "from collections import defaultdict\nfrom decimal import Decimal, ROUND_HALF_UP, localcontext\n\n\ndef solve(p):\n    def latest_active(rows):\n        latest = {}\n        for row in rows:\n            key = row[0]\n            version = row[1]\n            if key not in latest or version > latest[key][0]:\n                latest[key] = [version, *row[2:]]\n        return {\n            key: data[1:]\n            for key, data in latest.items()\n            if data[-1] is not True\n        }\n\n    orders = latest_active(p['orders'])\n    payments = latest_active(p['payments'])\n    refunds = latest_active(p['refunds'])\n\n    rates_by_currency = defaultdict(list)\n    for currency, effective_day, value in p['rates']:\n        rates_by_currency[currency].append((effective_day, value))\n\n    def find_rate(currency, day):\n        if currency == 'CNY':\n            return '1'\n\n        chosen_day = None\n        chosen_rate = None\n        for effective_day, value in rates_by_currency.get(currency, ()):\n            if effective_day <= day and (\n                chosen_day is None or effective_day > chosen_day\n            ):\n                chosen_day = effective_day\n                chosen_rate = value\n        return chosen_rate\n\n    months = defaultdict(lambda: [0, 0])\n    missing = []\n\n    def record(kind, ident, day, currency, amount):\n        rate_text = find_rate(currency, day)\n        if rate_text is None:\n            missing.append(f'{kind}:{ident}')\n            return\n\n        rate = Decimal(rate_text)\n        amount_digits = len(str(abs(amount)))\n        rate_digits = len(rate_text)\n        exponent_size = abs(rate.adjusted())\n\n        with localcontext() as ctx:\n            ctx.prec = max(\n                50,\n                amount_digits + rate_digits + exponent_size + 20\n            )\n            rounded = (\n                Decimal(amount) * rate\n            ).quantize(Decimal('1'), rounding=ROUND_HALF_UP)\n            value = int(rounded)\n\n        bucket = months[day[:7]]\n        if kind == 'R':\n            bucket[1] += value\n        else:\n            bucket[0] += value\n\n    for payment_id, (order_id, day, amount, _) in payments.items():\n        if order_id in orders:\n            record('P', payment_id, day, orders[order_id][0], amount)\n\n    for refund_id, (payment_id, day, amount, _) in refunds.items():\n        payment = payments.get(payment_id)\n        if payment is None:\n            continue\n        order = orders.get(payment[0])\n        if order is None:\n            continue\n        record('R', refund_id, day, order[0], amount)\n\n    return {\n        'months': [\n            [month, income, refund, income - refund]\n            for month, (income, refund) in sorted(months.items())\n        ],\n        'missing': sorted(missing)\n    }\n",
+      "artifact": "04f1fa806a95bc07a6fb8c9876c71c6adb800762a14eb4641113a5ae8e423811",
+      "ms": 25068,
+      "verificationMs": 0,
+      "reason": "reviewed",
+      "events": []
+    },
+    "DH1-V": {
+      "task": "DH1",
+      "arm": "V",
+      "ticket": "177f215b-3566-4e40-8d11-6ec33d2af2fb",
+      "source": "from collections import defaultdict\nfrom decimal import Decimal, ROUND_HALF_UP\n\n\ndef solve(p):\n    def versions(rows):\n        current = {}\n        for key, version, *item in rows:\n            if key not in current or current[key][0] < version:\n                current[key] = [version, *item]\n        return {k: v[1:] for k, v in current.items() if v[-1] is not True}\n\n    orders = versions(p['orders'])\n    payments = versions(p['payments'])\n    refunds = versions(p['refunds'])\n    months = defaultdict(lambda: [0, 0])\n    problems = []\n\n    def record(kind, key, day, currency, amount):\n        rates = [(d, v) for cur, d, v in p['rates'] if cur == currency and d <= day]\n        if currency != 'CNY' and not rates:\n            problems.append(kind + ':' + key)\n            return\n\n        rate = Decimal(1) if currency == 'CNY' else Decimal(max(rates)[1])\n        value = int(\n            (Decimal(amount) * rate).quantize(Decimal('1'), rounding=ROUND_HALF_UP)\n        )\n        months[day[:7]][int(kind == 'R')] += value\n\n    for key, (order_id, day, amount, _) in payments.items():\n        if order_id in orders:\n            record('P', key, day, orders[order_id][0], amount)\n\n    for key, (payment_id, day, amount, _) in refunds.items():\n        if payment_id in payments:\n            order_id = payments[payment_id][0]\n            if order_id in orders:\n                record('R', key, day, orders[order_id][0], amount)\n\n    return {\n        'months': [\n            [month, received, refunded, received - refunded]\n            for month, (received, refunded) in sorted(months.items())\n        ],\n        'missing': sorted(problems),\n    }\n",
+      "artifact": "3f743e3785253f8f534dbff88a1880a1f8cb6d2e50308e0f2eef4e3cbc69f6f5",
+      "ms": 4326,
+      "verificationMs": 752,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "DH1",
+            "revision": 1,
+            "checkSetId": "9738fafcd7910400646978fefcf3f61315936f46783e48565ec3fa8df63969fd"
+          },
+          "round": 0,
+          "action": "repair",
+          "artifact": "37564f304482bfaf6aca4ff91b5443b4916fe37cd1ce143d378e01252976eab6",
+          "passed": [
+            false,
+            true,
+            false,
+            true,
+            false,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "DH1",
+            "revision": 1,
+            "checkSetId": "9738fafcd7910400646978fefcf3f61315936f46783e48565ec3fa8df63969fd"
+          },
+          "round": 1,
+          "action": "accept",
+          "artifact": "3f743e3785253f8f534dbff88a1880a1f8cb6d2e50308e0f2eef4e3cbc69f6f5",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "DH1",
+            "revision": 1,
+            "checkSetId": "9738fafcd7910400646978fefcf3f61315936f46783e48565ec3fa8df63969fd"
+          },
+          "round": 1,
+          "action": "deliver",
+          "artifact": "3f743e3785253f8f534dbff88a1880a1f8cb6d2e50308e0f2eef4e3cbc69f6f5",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CH1-V": {
+      "task": "CH1",
+      "arm": "V",
+      "ticket": "d63d3ab0-efaf-40d2-b29b-9000d77a9b7e",
+      "source": "from copy import deepcopy\n\n\ndef merge(base, patch):\n    dest = deepcopy(base) if isinstance(base, dict) else {}\n    for k, v in patch.items():\n        if (\n            isinstance(v, dict)\n            and len(v) == 1\n            and \"$delete\" in v\n            and v[\"$delete\"] is True\n        ):\n            dest.pop(k, None)\n        elif isinstance(v, dict):\n            dest[k] = merge(dest.get(k), v)\n        else:\n            dest[k] = deepcopy(v)\n    return dest\n\n\ndef solve(p):\n    profiles = p[\"profiles\"]\n\n    def build(key, path):\n        if key in path:\n            start = path.index(key)\n            raise ValueError({\"error\": \"cycle\", \"path\": path[start:] + [key]})\n        if key not in profiles:\n            raise ValueError({\"error\": \"missing\", \"path\": path + [key]})\n\n        node = profiles[key]\n        out = {}\n        for parent in node.get(\"parents\", []):\n            out = merge(out, build(parent, path + [key]))\n        return merge(out, node.get(\"values\", {}))\n\n    results = []\n    for key in p[\"targets\"]:\n        try:\n            results.append({\"ok\": build(key, [])})\n        except ValueError as err:\n            results.append(err.args[0])\n    return results\n",
+      "artifact": "683d820fd90bd7b71c9fc42c8ebb7f84ac680c1a23c32011df9e44e9c2ee3f67",
+      "ms": 3738,
+      "verificationMs": 640,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "CH1",
+            "revision": 1,
+            "checkSetId": "914b7de69ec2218287f56fb694337e3eb9ffb8c54cb804d42b2a99a7ecbac62a"
+          },
+          "round": 0,
+          "action": "repair",
+          "artifact": "3c5bf4221a036c4366be3030bcf2db44e1bd7e642b20b76f1e8f07ebbdc6a9d5",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            false,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "CH1",
+            "revision": 1,
+            "checkSetId": "914b7de69ec2218287f56fb694337e3eb9ffb8c54cb804d42b2a99a7ecbac62a"
+          },
+          "round": 1,
+          "action": "accept",
+          "artifact": "683d820fd90bd7b71c9fc42c8ebb7f84ac680c1a23c32011df9e44e9c2ee3f67",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "CH1",
+            "revision": 1,
+            "checkSetId": "914b7de69ec2218287f56fb694337e3eb9ffb8c54cb804d42b2a99a7ecbac62a"
+          },
+          "round": 1,
+          "action": "deliver",
+          "artifact": "683d820fd90bd7b71c9fc42c8ebb7f84ac680c1a23c32011df9e44e9c2ee3f67",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CH1-R": {
+      "task": "CH1",
+      "arm": "R",
+      "ticket": "f538e401-ef3c-43ec-bd70-01bb36a2fec2",
+      "source": "from copy import deepcopy\n\n\ndef _is_delete_marker(value):\n    return (\n        isinstance(value, dict)\n        and len(value) == 1\n        and \"$delete\" in value\n        and value[\"$delete\"] is True\n    )\n\n\ndef _merge(base, patch):\n    dest = deepcopy(base) if isinstance(base, dict) else {}\n\n    for key, value in patch.items():\n        if _is_delete_marker(value):\n            dest.pop(key, None)\n        elif isinstance(value, dict):\n            dest[key] = _merge(dest.get(key), value)\n        else:\n            dest[key] = deepcopy(value)\n\n    return dest\n\n\ndef solve(p):\n    profiles = p[\"profiles\"]\n\n    def build(name, path):\n        if name in path:\n            start = path.index(name)\n            raise ValueError({\"error\": \"cycle\", \"path\": path[start:] + [name]})\n\n        if name not in profiles:\n            raise ValueError({\"error\": \"missing\", \"path\": path + [name]})\n\n        profile = profiles[name]\n        result = {}\n\n        for parent in profile.get(\"parents\", []):\n            parent_result = build(parent, path + [name])\n            result = _merge(result, parent_result)\n\n        return _merge(result, profile.get(\"values\", {}))\n\n    results = []\n    for target in p[\"targets\"]:\n        try:\n            results.append({\"ok\": build(target, [])})\n        except ValueError as error:\n            results.append(error.args[0])\n\n    return results\n",
+      "artifact": "8d25a80bc778f52918f14c2de92537e57f07e7adcba2c87059e0171493bf610e",
+      "ms": 8922,
+      "verificationMs": 0,
+      "reason": "reviewed",
+      "events": []
+    },
+    "DL2-R": {
+      "task": "DL2",
+      "arm": "R",
+      "ticket": "b7faaddc-eb6e-496c-b310-795ae4f21139",
+      "source": "def solve(dbs):\n    result = {}\n    for region, conn in dbs.items():\n        net = {}\n        previous = {}\n        first_increase = {}\n        rows = conn.execute(\n            \"select id, customer, day, amount, state from orders \"\n            \"order by day asc, id asc\"\n        )\n        for _id, customer, day, amount, state in rows:\n            if customer is not None and state in (\"paid\", \"return\"):\n                value = 0 if amount is None else amount\n                if state == \"paid\":\n                    net[customer] = net.get(customer, 0) + value\n                else:\n                    net[customer] = net.get(customer, 0) - value\n\n            if (\n                customer is not None\n                and state == \"paid\"\n                and amount is not None\n            ):\n                prev = previous.get(customer)\n                if (\n                    prev is not None\n                    and customer not in first_increase\n                    and amount > prev\n                ):\n                    first_increase[customer] = [\n                        customer,\n                        day,\n                        amount - prev,\n                    ]\n                previous[customer] = amount\n\n        if net:\n            highest = max(net.values())\n            top_group = [\n                [customer, net[customer]]\n                for customer in sorted(net)\n                if net[customer] == highest\n            ]\n        else:\n            top_group = []\n\n        second_group = [\n            first_increase[customer]\n            for customer in sorted(first_increase)\n        ]\n\n        result[region] = [top_group, second_group]\n\n    return result\n",
+      "artifact": "91684c1c13083f9668a62aa90b3882bc2cc9b41f80a1e3719d76d2e78d27b341",
+      "ms": 6029,
+      "verificationMs": 0,
+      "reason": "reviewed",
+      "events": []
+    },
+    "DL2-V": {
+      "task": "DL2",
+      "arm": "V",
+      "ticket": "3ed5c319-ca2f-42fc-96f0-8333fadb1afe",
+      "source": "from collections import defaultdict\n\n\ndef solve(dbs):\n    result = {}\n\n    for region, db in dbs.items():\n        net = defaultdict(int)\n        purchases = defaultdict(list)\n\n        rows = db.execute(\n            \"SELECT id, customer, day, amount, state \"\n            \"FROM orders ORDER BY day ASC, id ASC\"\n        )\n\n        for order_id, customer, day, amount, state in rows:\n            if customer is None:\n                continue\n\n            if state in (\"paid\", \"return\"):\n                value = 0 if amount is None else amount\n                net[customer] += value if state == \"paid\" else -value\n\n                if state == \"paid\" and amount is not None:\n                    purchases[customer].append((order_id, day, amount))\n\n        if net:\n            highest = max(net.values())\n            first_group = [\n                [customer, value]\n                for customer, value in sorted(net.items())\n                if value == highest\n            ]\n        else:\n            first_group = []\n\n        second_group = []\n        for customer in sorted(purchases):\n            records = purchases[customer]\n            for i in range(1, len(records)):\n                previous_amount = records[i - 1][2]\n                current_day = records[i][1]\n                current_amount = records[i][2]\n                if current_amount > previous_amount:\n                    second_group.append([\n                        customer,\n                        current_day,\n                        current_amount - previous_amount,\n                    ])\n                    break\n\n        result[region] = [first_group, second_group]\n\n    return result\n",
+      "artifact": "7fff2a3e3ab8f6d2e757e5a501219bd56595e44d3c342b28808195043284a484",
+      "ms": 5288,
+      "verificationMs": 680,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "DL2",
+            "revision": 1,
+            "checkSetId": "5dd27d3ec27788d0cef6a9fb37f1ddc34224b2b0c156aa4b084445e6de431050"
+          },
+          "round": 0,
+          "action": "repair",
+          "artifact": "9254e91783e7f93da48153550b066d600c6e1d20303a23f9d5e9748089d3836d",
+          "passed": [
+            true,
+            true,
+            false,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "DL2",
+            "revision": 1,
+            "checkSetId": "5dd27d3ec27788d0cef6a9fb37f1ddc34224b2b0c156aa4b084445e6de431050"
+          },
+          "round": 1,
+          "action": "accept",
+          "artifact": "7fff2a3e3ab8f6d2e757e5a501219bd56595e44d3c342b28808195043284a484",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "DL2",
+            "revision": 1,
+            "checkSetId": "5dd27d3ec27788d0cef6a9fb37f1ddc34224b2b0c156aa4b084445e6de431050"
+          },
+          "round": 1,
+          "action": "deliver",
+          "artifact": "7fff2a3e3ab8f6d2e757e5a501219bd56595e44d3c342b28808195043284a484",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CL1-V": {
+      "task": "CL1",
+      "arm": "V",
+      "ticket": "57502101-6af8-430c-93a1-4466151b44f3",
+      "source": "import csv\nimport io\nimport json\n\n\ndef solve(p):\n    argv = p[\"argv\"]\n    opts = {\n        \"format\": \"text\",\n        \"log\": \"info\",\n        \"theme\": \"auto\",\n        \"help\": False,\n        \"no-color\": False,\n    }\n    choices = {\n        \"format\": (\"text\", \"csv\", \"jsonl\"),\n        \"log\": (\"quiet\", \"info\", \"debug\"),\n        \"theme\": (\"auto\", \"light\", \"dark\"),\n    }\n    args = []\n    i = 0\n    while i < len(argv):\n        word = argv[i]\n        i += 1\n        if word == \"--\":\n            args.extend(argv[i:])\n            break\n        if word in (\"-h\", \"--help\", \"--no-color\"):\n            opts[\"no-color\" if word == \"--no-color\" else \"help\"] = True\n        elif word.startswith(\"-\"):\n            opt, sep, value = word.partition(\"=\")\n            key = opt[2:]\n            if not opt.startswith(\"--\") or key not in choices:\n                return {\"code\": 2, \"error\": opt}\n            if not sep:\n                if i == len(argv) or argv[i].startswith(\"-\"):\n                    return {\"code\": 2, \"error\": opt}\n                value = argv[i]\n                i += 1\n            if value not in choices[key]:\n                return {\"code\": 2, \"error\": opt}\n            opts[key] = value\n        else:\n            args.append(word)\n\n    if opts[\"help\"]:\n        return {\n            \"code\": 0,\n            \"help\": [\"format\", \"log\", \"theme\", \"help\", \"no-color\"],\n        }\n\n    fmt = opts[\"format\"]\n    rows = [row for row in p[\"rows\"] if not args or row[0] in args]\n\n    if fmt == \"csv\":\n        stream = io.StringIO(newline=\"\")\n        csv.writer(stream, lineterminator=\"\\n\").writerows([[\"name\", \"qty\"]] + rows)\n        out = stream.getvalue()\n    elif fmt == \"jsonl\":\n        out = \"\".join(\n            json.dumps(\n                {\"name\": name, \"qty\": qty},\n                ensure_ascii=False,\n                separators=(\",\", \":\"),\n            )\n            + \"\\n\"\n            for name, qty in rows\n        )\n    else:\n        out = \"\".join(name + \"=\" + str(qty) + \"\\n\" for name, qty in rows)\n\n    if opts[\"no-color\"] or not p[\"tty\"]:\n        theme = \"none\"\n    elif opts[\"theme\"] == \"auto\":\n        theme = \"dark\"\n    else:\n        theme = opts[\"theme\"]\n\n    logs = {\n        \"quiet\": [],\n        \"info\": [str(len(rows))],\n        \"debug\": [fmt, str(len(rows))],\n    }\n\n    return {\n        \"code\": 0,\n        \"out\": out,\n        \"logs\": logs[opts[\"log\"]],\n        \"theme\": theme,\n    }\n",
+      "artifact": "f38dcf40e9a8954c0b0a8ec63d265fb3f11145850f0f008b56ea09191c2dbd1c",
+      "ms": 7048,
+      "verificationMs": 746,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "CL1",
+            "revision": 1,
+            "checkSetId": "73edc4f7f62b2d911951acf5a07c6c72867134131bd8e15c581f1ce887b73b67"
+          },
+          "round": 0,
+          "action": "repair",
+          "artifact": "19d773ffdd03bef06d4e5d8b93b8fdedf514a1dbdfab178f670f6dbc15c0936a",
+          "passed": [
+            true,
+            true,
+            false,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "CL1",
+            "revision": 1,
+            "checkSetId": "73edc4f7f62b2d911951acf5a07c6c72867134131bd8e15c581f1ce887b73b67"
+          },
+          "round": 1,
+          "action": "accept",
+          "artifact": "f38dcf40e9a8954c0b0a8ec63d265fb3f11145850f0f008b56ea09191c2dbd1c",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "goal": {
+            "goalId": "CL1",
+            "revision": 1,
+            "checkSetId": "73edc4f7f62b2d911951acf5a07c6c72867134131bd8e15c581f1ce887b73b67"
+          },
+          "round": 1,
+          "action": "deliver",
+          "artifact": "f38dcf40e9a8954c0b0a8ec63d265fb3f11145850f0f008b56ea09191c2dbd1c",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CL1-R": {
+      "task": "CL1",
+      "arm": "R",
+      "ticket": "7496e794-2ed8-42cd-bbca-d58cf9f6a2f9",
+      "source": "import json\nimport csv\nimport io\n\n\ndef solve(p):\n    argv = p['argv']\n    opts = {\n        'format': 'text',\n        'log': 'info',\n        'theme': 'auto',\n        'help': False,\n        'no-color': False,\n    }\n    choices = {\n        'format': ('text', 'csv', 'jsonl'),\n        'log': ('quiet', 'info', 'debug'),\n        'theme': ('auto', 'light', 'dark'),\n    }\n\n    args = []\n    i = 0\n    while i < len(argv):\n        word = argv[i]\n        i += 1\n\n        if word == '--':\n            args.extend(argv[i:])\n            break\n\n        if word in ('-h', '--help', '--no-color'):\n            if word == '--no-color':\n                opts['no-color'] = True\n            else:\n                opts['help'] = True\n        elif word.startswith('-'):\n            opt, sep, value = word.partition('=')\n            key = opt[2:]\n            if not opt.startswith('--') or key not in choices:\n                return {'code': 2, 'error': opt}\n\n            if not sep:\n                if i == len(argv) or argv[i].startswith('-'):\n                    return {'code': 2, 'error': opt}\n                value = argv[i]\n                i += 1\n\n            if value not in choices[key]:\n                return {'code': 2, 'error': opt}\n            opts[key] = value\n        else:\n            args.append(word)\n\n    if opts['help']:\n        return {'code': 0, 'help': ['format', 'log', 'theme', 'help', 'no-color']}\n\n    fmt = opts['format']\n    rows = [x for x in p['rows'] if not args or x[0] in args]\n\n    if fmt == 'csv':\n        s = io.StringIO(newline='')\n        csv.writer(s, lineterminator='\\n').writerows([['name', 'qty']] + rows)\n        out = s.getvalue()\n    elif fmt == 'jsonl':\n        out = ''.join(\n            json.dumps(\n                {'name': n, 'qty': q},\n                ensure_ascii=False,\n                separators=(',', ':')\n            ) + '\\n'\n            for n, q in rows\n        )\n    else:\n        out = ''.join(n + '=' + str(q) + '\\n' for n, q in rows)\n\n    theme = (\n        'none'\n        if opts['no-color'] or not p['tty']\n        else ('dark' if opts['theme'] == 'auto' else opts['theme'])\n    )\n\n    logs = {\n        'quiet': [],\n        'info': [str(len(rows))],\n        'debug': [fmt, str(len(rows))],\n    }\n\n    return {\n        'code': 0,\n        'out': out,\n        'logs': logs[opts['log']],\n        'theme': theme,\n    }\n",
+      "artifact": "6e06460d3eae41dd7202f16f74474f16943e610dc22384c8663e9ce134efa4c8",
+      "ms": 9154,
+      "verificationMs": 0,
+      "reason": "reviewed",
+      "events": []
+    }
+  }
+}

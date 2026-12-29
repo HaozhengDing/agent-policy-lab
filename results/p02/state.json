@@ -1,0 +1,577 @@
+{
+  "start": "2026-12-29T18:23:58.721Z",
+  "dsh": "0.2.2-rc.1",
+  "protocol": "0167a3b8d3b03fd9e1269b5c63960920b7244cec449f496723fa5671eaeb6bcd",
+  "calls": {
+    "DH2-S": {
+      "time": "2026-12-29T18:24:00.880Z",
+      "promptSha": "2d49b8e972d29736c4df7bdfd9721a6c856ac2b03e327f8ee104506395248683",
+      "result": {
+        "text": "def solve(p):\n    stock = dict(p[\"stock\"])\n\n    latest = {}\n    for event in p[\"events\"]:\n        event_id = event[0]\n        version = event[1]\n        previous = latest.get(event_id)\n        if previous is None or version > previous[1]:\n            latest[event_id] = event\n\n    snapshot = p[\"snapshot\"]\n    end = p[\"end\"]\n    pending = []\n    for event in latest.values():\n        if event[7]:\n            continue\n        if snapshot < event[2] <= end:\n            pending.append(event)\n\n    pending.sort(key=lambda event: (event[2], event[0]))\n\n    issues = []\n    for event_id, _version, _time, operation, source, destination, quantity, _undo in pending:\n        if source not in stock:\n            issues.append([event_id, \"site\"])\n            continue\n\n        if operation == \"move\" and (destination not in stock or destination == source):\n            issues.append([event_id, \"site\"])\n            continue\n\n        if quantity < 0 or (operation != \"count\" and quantity == 0):\n            issues.append([event_id, \"qty\"])\n            continue\n\n        if operation == \"move\":\n            if stock[source] < quantity:\n                issues.append([event_id, \"short\"])\n                continue\n            stock[source] -= quantity\n            stock[destination] += quantity\n        elif operation == \"sale\":\n            if stock[source] < quantity:\n                issues.append([event_id, \"short\"])\n                continue\n            stock[source] -= quantity\n        elif operation == \"in\":\n            stock[source] += quantity\n        elif operation == \"count\":\n            stock[source] = quantity\n\n    return {\n        \"stock\": [[name, stock[name]] for name in sorted(stock)],\n        \"issues\": issues,\n    }",
+        "usage": {
+          "fresh": 652,
+          "cached": 0,
+          "write": 0,
+          "output": 1672
+        },
+        "ms": 5056,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "completed",
+        "receipt": "25d4710a01299291daff5965313ec1857a8f4d1ea8687b0a450f6cc9a63e5677"
+      }
+    },
+    "CH2-S": {
+      "time": "2026-12-29T18:24:05.943Z",
+      "promptSha": "335dd23592593540b71adeadd0070098104ca0590b99ef93e2acb48e2332b40d",
+      "result": {
+        "text": "def solve(p):\n    seen_events = set()\n    orders = {}\n    errors = []\n\n    for index, event in enumerate(p):\n        event_id, order_id, operation, amount = event\n\n        if event_id in seen_events:\n            continue\n        seen_events.add(event_id)\n\n        if operation == 'open':\n            if order_id in orders or amount <= 0:\n                errors.append(index)\n                continue\n            orders[order_id] = {\n                'total': amount,\n                'paid': 0,\n                'returned': 0,\n                'void': False,\n            }\n            continue\n\n        order = orders.get(order_id)\n        if order is None or order['void']:\n            errors.append(index)\n            continue\n\n        if operation == 'pay':\n            if amount <= 0 or order['paid'] + amount > order['total']:\n                errors.append(index)\n                continue\n            order['paid'] += amount\n\n        elif operation == 'return':\n            current_net = order['paid'] - order['returned']\n            if amount <= 0 or amount > current_net:\n                errors.append(index)\n                continue\n            order['returned'] += amount\n\n        elif operation == 'cancel':\n            current_net = order['paid'] - order['returned']\n            if amount != 0 or current_net != 0:\n                errors.append(index)\n                continue\n            order['void'] = True\n\n        else:\n            errors.append(index)\n\n    ledger = []\n    total_net = 0\n\n    for order_id in sorted(orders, key=lambda value: str(value)):\n        order = orders[order_id]\n\n        if order['void']:\n            status = 'void'\n            net = 0\n            outstanding = 0\n        else:\n            net = order['paid'] - order['returned']\n            outstanding = order['total'] - order['paid']\n\n            if order['returned'] > 0:\n                if net == 0:\n                    status = 'returned'\n                else:\n                    status = 'partial_returned'\n            elif order['paid'] == 0:\n                status = 'open'\n            elif order['paid'] == order['total']:\n                status = 'paid'\n            else:\n                status = 'partial'\n\n        total_net += net\n        ledger.append([order_id, status, net, outstanding])\n\n    return {\n        'ledger': ledger,\n        'net': total_net,\n        'errors': errors,\n    }",
+        "usage": {
+          "fresh": 640,
+          "cached": 0,
+          "write": 0,
+          "output": 3161
+        },
+        "ms": 10487,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "completed",
+        "receipt": "ed9664b1e70991798d937829111802ee71c5c5422f43fc59041c1a0c2b402603"
+      }
+    },
+    "DL1-S": {
+      "time": "2026-12-29T18:24:16.436Z",
+      "promptSha": "69afdd81c9b8665df4b1a20b3e25da95bec9183bf9f9cd1879d5785da795ef01",
+      "result": {
+        "text": "```python\nfrom datetime import datetime, timedelta\nfrom decimal import Decimal\n\n\ndef _round_half_away_from_zero(numerator, denominator):\n    sign = -1 if numerator < 0 else 1\n    quotient, remainder = divmod(abs(numerator), denominator)\n    if remainder * 2 >= denominator:\n        quotient += 1\n    return sign * quotient\n\n\ndef _amount_in_cents(quantity, price_text):\n    decimal_value = Decimal(price_text)\n    sign, digits, exponent = decimal_value.as_tuple()\n\n    coefficient = 0\n    for digit in digits:\n        coefficient = coefficient * 10 + digit\n    if sign:\n        coefficient = -coefficient\n\n    numerator = quantity * coefficient\n    power_of_ten = exponent + 2\n\n    if power_of_ten >= 0:\n        return numerator * (10 ** power_of_ten)\n\n    denominator = 10 ** (-power_of_ten)\n    return _round_half_away_from_zero(numerator, denominator)\n\n\ndef solve(p):\n    year_text, month_text = p[\"month\"].split(\"-\")\n    target_year = int(year_text)\n    target_month = int(month_text)\n\n    result = []\n\n    for name, offset_minutes, rows in p[\"regions\"]:\n        latest_by_order = {}\n\n        # Select the highest version for each order before any filtering.\n        for row in rows:\n            order_id = row[0]\n            version = row[1]\n            previous = latest_by_order.get(order_id)\n            if previous is None or version > previous[1]:\n                latest_by_order[order_id] = row\n\n        valid_count = 0\n        total_pieces = 0\n        total_cents = 0\n\n        for row in latest_by_order.values():\n            if row[6]:\n                continue\n\n            local_time = datetime.fromisoformat(row[2]) + timedelta(\n                minutes=offset_minutes\n            )\n            if (local_time.year, local_time.month) != (target_year, target_month):\n                continue\n\n            quantity = row[3]\n            unit = row[5]\n\n            if unit == \"box\":\n                total_pieces += quantity * 12\n            else:\n                total_pieces += quantity\n\n            total_cents += _amount_in_cents(quantity, row[4])\n            valid_count += 1\n\n        result.append([name, valid_count, total_pieces, total_cents])\n\n    result.sort(key=lambda item: item[0])\n    return result\n```",
+        "usage": {
+          "fresh": 691,
+          "cached": 0,
+          "write": 0,
+          "output": 4062
+        },
+        "ms": 13033,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "completed",
+        "receipt": "71892228e2224da7a984e9f3152a928e17af6bb524d39a00aa4b1805028543f4"
+      }
+    },
+    "CL2-S": {
+      "time": "2026-12-29T18:24:29.473Z",
+      "promptSha": "fec48f0942e02bbe0f919d7f5f200e7f6a342c6aa36a950d3c9433d9a25b7718",
+      "result": {
+        "text": "",
+        "usage": {
+          "fresh": 724,
+          "cached": 0,
+          "write": 0,
+          "output": 6144
+        },
+        "ms": 22245,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "max-tokens",
+        "receipt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "DH1-S": {
+      "time": "2026-12-29T18:24:51.723Z",
+      "promptSha": "d18ed82f99240daeeb936530c499ccb7efda8fac8d383e9a963c8edd69280800",
+      "result": {
+        "text": "",
+        "usage": {
+          "fresh": 731,
+          "cached": 0,
+          "write": 0,
+          "output": 6144
+        },
+        "ms": 21512,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "max-tokens",
+        "receipt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "CH1-S": {
+      "time": "2026-12-29T18:25:13.239Z",
+      "promptSha": "dcf006b9dbc23b967374516f1019d0c9539a6c9db498062a8de666aab48753aa",
+      "result": {
+        "text": "",
+        "usage": {
+          "fresh": 670,
+          "cached": 0,
+          "write": 0,
+          "output": 6144
+        },
+        "ms": 24027,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "max-tokens",
+        "receipt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "DL2-S": {
+      "time": "2026-12-29T18:25:37.271Z",
+      "promptSha": "50548f2e492b3b67ed6c46bcc304ffb3acd0f59af2e961a390065bb0a66062d3",
+      "result": {
+        "text": "def solve(dbs):\n    result = {}\n    for region, conn in dbs.items():\n        rows = conn.execute(\n            \"SELECT id, customer, day, amount, state FROM orders\"\n        ).fetchall()\n\n        totals = {}\n        paid_rows = []\n\n        for row_id, customer, day, amount, state in rows:\n            if customer is None:\n                continue\n\n            if state == \"paid\" or state == \"return\":\n                value = 0 if amount is None else amount\n                if state == \"paid\":\n                    totals[customer] = totals.get(customer, 0) + value\n                else:\n                    totals[customer] = totals.get(customer, 0) - value\n\n            if state == \"paid\" and amount is not None:\n                paid_rows.append((customer, day, row_id, amount))\n\n        if totals:\n            highest = max(totals.values())\n            first_group = [\n                [customer, totals[customer]]\n                for customer in sorted(totals)\n                if totals[customer] == highest\n            ]\n        else:\n            first_group = []\n\n        paid_rows.sort(key=lambda row: (row[0], row[1], row[2]))\n\n        second_group = []\n        start = 0\n        total_rows = len(paid_rows)\n\n        while start < total_rows:\n            customer = paid_rows[start][0]\n            end = start + 1\n            while end < total_rows and paid_rows[end][0] == customer:\n                end += 1\n\n            for index in range(start + 1, end):\n                current_amount = paid_rows[index][3]\n                previous_amount = paid_rows[index - 1][3]\n                if current_amount > previous_amount:\n                    second_group.append([\n                        customer,\n                        paid_rows[index][1],\n                        current_amount - previous_amount,\n                    ])\n                    break\n\n            start = end\n\n        result[region] = [first_group, second_group]\n\n    return result",
+        "usage": {
+          "fresh": 710,
+          "cached": 0,
+          "write": 0,
+          "output": 3455
+        },
+        "ms": 11041,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "completed",
+        "receipt": "e3d502f5cd1e03af7a02f74fcec1969e655510fdfc7cc4d8f78781b87d631bc5"
+      }
+    },
+    "CL1-S": {
+      "time": "2026-12-29T18:25:48.317Z",
+      "promptSha": "e5aecf93019de868552603b2e3a953b22b74ead648a1d354b017028b7c84fad7",
+      "result": {
+        "text": "",
+        "usage": {
+          "fresh": 857,
+          "cached": 0,
+          "write": 0,
+          "output": 6144
+        },
+        "ms": 20759,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "max-tokens",
+        "receipt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "DH2-R": {
+      "time": "2026-12-29T18:26:09.081Z",
+      "promptSha": "f317c48bf13253467d92de8b5f6bc961f2bebf0452550e4fe8e1e3e1f64ef82e",
+      "result": {
+        "text": "KEEP",
+        "usage": {
+          "fresh": 780,
+          "cached": 384,
+          "write": 0,
+          "output": 934
+        },
+        "ms": 4402,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "completed",
+        "receipt": "1dd17190a2f261044d8e04d099db4ebe2754ff402e5c2b8b759498176ddd343a"
+      }
+    },
+    "CH2-R": {
+      "time": "2026-12-29T18:26:14.203Z",
+      "promptSha": "d08729e00909339904369d960d75453d1a201b4ce440b94a591368e242e7cbb0",
+      "result": {
+        "text": "KEEP",
+        "usage": {
+          "fresh": 781,
+          "cached": 512,
+          "write": 0,
+          "output": 1481
+        },
+        "ms": 6068,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "completed",
+        "receipt": "1dd17190a2f261044d8e04d099db4ebe2754ff402e5c2b8b759498176ddd343a"
+      }
+    },
+    "DL1-R": {
+      "time": "2026-12-29T18:26:20.277Z",
+      "promptSha": "1fe6184977d491141555eebe4ea74c94d32ca1e369b8b934d9b3579883746080",
+      "result": {
+        "text": "KEEP",
+        "usage": {
+          "fresh": 696,
+          "cached": 640,
+          "write": 0,
+          "output": 962
+        },
+        "ms": 4062,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "completed",
+        "receipt": "1dd17190a2f261044d8e04d099db4ebe2754ff402e5c2b8b759498176ddd343a"
+      }
+    },
+    "DL2-R": {
+      "time": "2026-12-29T18:26:24.695Z",
+      "promptSha": "371f1a09599a0f93fc47c61f1e2ac4981b118583a90be566039d0a04dec8aa9b",
+      "result": {
+        "text": "KEEP",
+        "usage": {
+          "fresh": 591,
+          "cached": 640,
+          "write": 0,
+          "output": 1280
+        },
+        "ms": 4641,
+        "model": "deepseek-flash",
+        "effort": "high",
+        "cap": 6144,
+        "reason": "completed",
+        "receipt": "1dd17190a2f261044d8e04d099db4ebe2754ff402e5c2b8b759498176ddd343a"
+      }
+    }
+  },
+  "jobs": {
+    "DH2-S": {
+      "task": "DH2",
+      "arm": "S",
+      "ticket": "39a4725e-ea57-4e43-b25f-da72f9975e0e",
+      "source": "def solve(p):\n    stock = dict(p[\"stock\"])\n\n    latest = {}\n    for event in p[\"events\"]:\n        event_id = event[0]\n        version = event[1]\n        previous = latest.get(event_id)\n        if previous is None or version > previous[1]:\n            latest[event_id] = event\n\n    snapshot = p[\"snapshot\"]\n    end = p[\"end\"]\n    pending = []\n    for event in latest.values():\n        if event[7]:\n            continue\n        if snapshot < event[2] <= end:\n            pending.append(event)\n\n    pending.sort(key=lambda event: (event[2], event[0]))\n\n    issues = []\n    for event_id, _version, _time, operation, source, destination, quantity, _undo in pending:\n        if source not in stock:\n            issues.append([event_id, \"site\"])\n            continue\n\n        if operation == \"move\" and (destination not in stock or destination == source):\n            issues.append([event_id, \"site\"])\n            continue\n\n        if quantity < 0 or (operation != \"count\" and quantity == 0):\n            issues.append([event_id, \"qty\"])\n            continue\n\n        if operation == \"move\":\n            if stock[source] < quantity:\n                issues.append([event_id, \"short\"])\n                continue\n            stock[source] -= quantity\n            stock[destination] += quantity\n        elif operation == \"sale\":\n            if stock[source] < quantity:\n                issues.append([event_id, \"short\"])\n                continue\n            stock[source] -= quantity\n        elif operation == \"in\":\n            stock[source] += quantity\n        elif operation == \"count\":\n            stock[source] = quantity\n\n    return {\n        \"stock\": [[name, stock[name]] for name in sorted(stock)],\n        \"issues\": issues,\n    }\n",
+      "artifact": "9f2d8cfddeb6888e606bcf00055844ee75be9be8fc8239576df03b1a90f49287",
+      "ms": 5057,
+      "verificationMs": 0,
+      "reason": "first",
+      "events": []
+    },
+    "CH2-S": {
+      "task": "CH2",
+      "arm": "S",
+      "ticket": "33e9c732-3397-46b2-9dfa-3251e5ae3c14",
+      "source": "def solve(p):\n    seen_events = set()\n    orders = {}\n    errors = []\n\n    for index, event in enumerate(p):\n        event_id, order_id, operation, amount = event\n\n        if event_id in seen_events:\n            continue\n        seen_events.add(event_id)\n\n        if operation == 'open':\n            if order_id in orders or amount <= 0:\n                errors.append(index)\n                continue\n            orders[order_id] = {\n                'total': amount,\n                'paid': 0,\n                'returned': 0,\n                'void': False,\n            }\n            continue\n\n        order = orders.get(order_id)\n        if order is None or order['void']:\n            errors.append(index)\n            continue\n\n        if operation == 'pay':\n            if amount <= 0 or order['paid'] + amount > order['total']:\n                errors.append(index)\n                continue\n            order['paid'] += amount\n\n        elif operation == 'return':\n            current_net = order['paid'] - order['returned']\n            if amount <= 0 or amount > current_net:\n                errors.append(index)\n                continue\n            order['returned'] += amount\n\n        elif operation == 'cancel':\n            current_net = order['paid'] - order['returned']\n            if amount != 0 or current_net != 0:\n                errors.append(index)\n                continue\n            order['void'] = True\n\n        else:\n            errors.append(index)\n\n    ledger = []\n    total_net = 0\n\n    for order_id in sorted(orders, key=lambda value: str(value)):\n        order = orders[order_id]\n\n        if order['void']:\n            status = 'void'\n            net = 0\n            outstanding = 0\n        else:\n            net = order['paid'] - order['returned']\n            outstanding = order['total'] - order['paid']\n\n            if order['returned'] > 0:\n                if net == 0:\n                    status = 'returned'\n                else:\n                    status = 'partial_returned'\n            elif order['paid'] == 0:\n                status = 'open'\n            elif order['paid'] == order['total']:\n                status = 'paid'\n            else:\n                status = 'partial'\n\n        total_net += net\n        ledger.append([order_id, status, net, outstanding])\n\n    return {\n        'ledger': ledger,\n        'net': total_net,\n        'errors': errors,\n    }\n",
+      "artifact": "7a939173430fdc8dc6e6ebf4bda44b2417cb9dfb79165ff10f4ed4f04aca8478",
+      "ms": 10488,
+      "verificationMs": 0,
+      "reason": "first",
+      "events": []
+    },
+    "DL1-S": {
+      "task": "DL1",
+      "arm": "S",
+      "ticket": "d6fff264-202f-4b8b-8ef9-b1b5fcc3116c",
+      "source": "from datetime import datetime, timedelta\nfrom decimal import Decimal\n\n\ndef _round_half_away_from_zero(numerator, denominator):\n    sign = -1 if numerator < 0 else 1\n    quotient, remainder = divmod(abs(numerator), denominator)\n    if remainder * 2 >= denominator:\n        quotient += 1\n    return sign * quotient\n\n\ndef _amount_in_cents(quantity, price_text):\n    decimal_value = Decimal(price_text)\n    sign, digits, exponent = decimal_value.as_tuple()\n\n    coefficient = 0\n    for digit in digits:\n        coefficient = coefficient * 10 + digit\n    if sign:\n        coefficient = -coefficient\n\n    numerator = quantity * coefficient\n    power_of_ten = exponent + 2\n\n    if power_of_ten >= 0:\n        return numerator * (10 ** power_of_ten)\n\n    denominator = 10 ** (-power_of_ten)\n    return _round_half_away_from_zero(numerator, denominator)\n\n\ndef solve(p):\n    year_text, month_text = p[\"month\"].split(\"-\")\n    target_year = int(year_text)\n    target_month = int(month_text)\n\n    result = []\n\n    for name, offset_minutes, rows in p[\"regions\"]:\n        latest_by_order = {}\n\n        # Select the highest version for each order before any filtering.\n        for row in rows:\n            order_id = row[0]\n            version = row[1]\n            previous = latest_by_order.get(order_id)\n            if previous is None or version > previous[1]:\n                latest_by_order[order_id] = row\n\n        valid_count = 0\n        total_pieces = 0\n        total_cents = 0\n\n        for row in latest_by_order.values():\n            if row[6]:\n                continue\n\n            local_time = datetime.fromisoformat(row[2]) + timedelta(\n                minutes=offset_minutes\n            )\n            if (local_time.year, local_time.month) != (target_year, target_month):\n                continue\n\n            quantity = row[3]\n            unit = row[5]\n\n            if unit == \"box\":\n                total_pieces += quantity * 12\n            else:\n                total_pieces += quantity\n\n            total_cents += _amount_in_cents(quantity, row[4])\n            valid_count += 1\n\n        result.append([name, valid_count, total_pieces, total_cents])\n\n    result.sort(key=lambda item: item[0])\n    return result\n",
+      "artifact": "bfdfcdef7fc50574e81ef2acba292cad2a8f084eb3f5407e4b3618c0362f0d7d",
+      "ms": 13034,
+      "verificationMs": 0,
+      "reason": "first",
+      "events": []
+    },
+    "CL2-S": {
+      "task": "CL2",
+      "arm": "S",
+      "ticket": "2aca2d4b-a7d8-457d-aafa-74d2d7f72f20",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 22246,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "DH1-S": {
+      "task": "DH1",
+      "arm": "S",
+      "ticket": "68bf68be-0cf1-4361-a4d4-87f3c61d6006",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 21513,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "CH1-S": {
+      "task": "CH1",
+      "arm": "S",
+      "ticket": "219b6ba8-7b62-4513-a039-c98bd7657605",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 24028,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "DL2-S": {
+      "task": "DL2",
+      "arm": "S",
+      "ticket": "4db1b4a8-03cd-4d83-aa9b-b0b8410d2637",
+      "source": "def solve(dbs):\n    result = {}\n    for region, conn in dbs.items():\n        rows = conn.execute(\n            \"SELECT id, customer, day, amount, state FROM orders\"\n        ).fetchall()\n\n        totals = {}\n        paid_rows = []\n\n        for row_id, customer, day, amount, state in rows:\n            if customer is None:\n                continue\n\n            if state == \"paid\" or state == \"return\":\n                value = 0 if amount is None else amount\n                if state == \"paid\":\n                    totals[customer] = totals.get(customer, 0) + value\n                else:\n                    totals[customer] = totals.get(customer, 0) - value\n\n            if state == \"paid\" and amount is not None:\n                paid_rows.append((customer, day, row_id, amount))\n\n        if totals:\n            highest = max(totals.values())\n            first_group = [\n                [customer, totals[customer]]\n                for customer in sorted(totals)\n                if totals[customer] == highest\n            ]\n        else:\n            first_group = []\n\n        paid_rows.sort(key=lambda row: (row[0], row[1], row[2]))\n\n        second_group = []\n        start = 0\n        total_rows = len(paid_rows)\n\n        while start < total_rows:\n            customer = paid_rows[start][0]\n            end = start + 1\n            while end < total_rows and paid_rows[end][0] == customer:\n                end += 1\n\n            for index in range(start + 1, end):\n                current_amount = paid_rows[index][3]\n                previous_amount = paid_rows[index - 1][3]\n                if current_amount > previous_amount:\n                    second_group.append([\n                        customer,\n                        paid_rows[index][1],\n                        current_amount - previous_amount,\n                    ])\n                    break\n\n            start = end\n\n        result[region] = [first_group, second_group]\n\n    return result\n",
+      "artifact": "17fb697465303035f118dccfd51e25c1e22d179ec13ed7699b574c9259d44006",
+      "ms": 11042,
+      "verificationMs": 0,
+      "reason": "first",
+      "events": []
+    },
+    "CL1-S": {
+      "task": "CL1",
+      "arm": "S",
+      "ticket": "c6787d80-c6d8-4792-9609-bc41fec0b514",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 20760,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "DH2-R": {
+      "task": "DH2",
+      "arm": "R",
+      "ticket": "e6540633-9e69-42b2-87bc-6b017529e04f",
+      "source": "def solve(p):\n    stock = dict(p[\"stock\"])\n\n    latest = {}\n    for event in p[\"events\"]:\n        event_id = event[0]\n        version = event[1]\n        previous = latest.get(event_id)\n        if previous is None or version > previous[1]:\n            latest[event_id] = event\n\n    snapshot = p[\"snapshot\"]\n    end = p[\"end\"]\n    pending = []\n    for event in latest.values():\n        if event[7]:\n            continue\n        if snapshot < event[2] <= end:\n            pending.append(event)\n\n    pending.sort(key=lambda event: (event[2], event[0]))\n\n    issues = []\n    for event_id, _version, _time, operation, source, destination, quantity, _undo in pending:\n        if source not in stock:\n            issues.append([event_id, \"site\"])\n            continue\n\n        if operation == \"move\" and (destination not in stock or destination == source):\n            issues.append([event_id, \"site\"])\n            continue\n\n        if quantity < 0 or (operation != \"count\" and quantity == 0):\n            issues.append([event_id, \"qty\"])\n            continue\n\n        if operation == \"move\":\n            if stock[source] < quantity:\n                issues.append([event_id, \"short\"])\n                continue\n            stock[source] -= quantity\n            stock[destination] += quantity\n        elif operation == \"sale\":\n            if stock[source] < quantity:\n                issues.append([event_id, \"short\"])\n                continue\n            stock[source] -= quantity\n        elif operation == \"in\":\n            stock[source] += quantity\n        elif operation == \"count\":\n            stock[source] = quantity\n\n    return {\n        \"stock\": [[name, stock[name]] for name in sorted(stock)],\n        \"issues\": issues,\n    }\n",
+      "artifact": "9f2d8cfddeb6888e606bcf00055844ee75be9be8fc8239576df03b1a90f49287",
+      "ms": 4403,
+      "verificationMs": 0,
+      "reason": "retained",
+      "events": []
+    },
+    "DH2-V": {
+      "task": "DH2",
+      "arm": "V",
+      "ticket": "b5bae4fa-918d-429c-9f95-88e22b1569cc",
+      "source": "def solve(p):\n    stock = dict(p[\"stock\"])\n\n    latest = {}\n    for event in p[\"events\"]:\n        event_id = event[0]\n        version = event[1]\n        previous = latest.get(event_id)\n        if previous is None or version > previous[1]:\n            latest[event_id] = event\n\n    snapshot = p[\"snapshot\"]\n    end = p[\"end\"]\n    pending = []\n    for event in latest.values():\n        if event[7]:\n            continue\n        if snapshot < event[2] <= end:\n            pending.append(event)\n\n    pending.sort(key=lambda event: (event[2], event[0]))\n\n    issues = []\n    for event_id, _version, _time, operation, source, destination, quantity, _undo in pending:\n        if source not in stock:\n            issues.append([event_id, \"site\"])\n            continue\n\n        if operation == \"move\" and (destination not in stock or destination == source):\n            issues.append([event_id, \"site\"])\n            continue\n\n        if quantity < 0 or (operation != \"count\" and quantity == 0):\n            issues.append([event_id, \"qty\"])\n            continue\n\n        if operation == \"move\":\n            if stock[source] < quantity:\n                issues.append([event_id, \"short\"])\n                continue\n            stock[source] -= quantity\n            stock[destination] += quantity\n        elif operation == \"sale\":\n            if stock[source] < quantity:\n                issues.append([event_id, \"short\"])\n                continue\n            stock[source] -= quantity\n        elif operation == \"in\":\n            stock[source] += quantity\n        elif operation == \"count\":\n            stock[source] = quantity\n\n    return {\n        \"stock\": [[name, stock[name]] for name in sorted(stock)],\n        \"issues\": issues,\n    }\n",
+      "artifact": "9f2d8cfddeb6888e606bcf00055844ee75be9be8fc8239576df03b1a90f49287",
+      "ms": 391,
+      "verificationMs": 391,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "DH2",
+            "revision": 1,
+            "checkSetId": "cc8e387a206500eba5a88812fe208d2fbb748ea889c3d4eccba843c65c4690ea"
+          },
+          "round": 0,
+          "action": "deliver",
+          "artifact": "9f2d8cfddeb6888e606bcf00055844ee75be9be8fc8239576df03b1a90f49287",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CH2-V": {
+      "task": "CH2",
+      "arm": "V",
+      "ticket": "17f1bb1e-76fc-4ca1-8d0a-c4699bd37876",
+      "source": "def solve(p):\n    seen_events = set()\n    orders = {}\n    errors = []\n\n    for index, event in enumerate(p):\n        event_id, order_id, operation, amount = event\n\n        if event_id in seen_events:\n            continue\n        seen_events.add(event_id)\n\n        if operation == 'open':\n            if order_id in orders or amount <= 0:\n                errors.append(index)\n                continue\n            orders[order_id] = {\n                'total': amount,\n                'paid': 0,\n                'returned': 0,\n                'void': False,\n            }\n            continue\n\n        order = orders.get(order_id)\n        if order is None or order['void']:\n            errors.append(index)\n            continue\n\n        if operation == 'pay':\n            if amount <= 0 or order['paid'] + amount > order['total']:\n                errors.append(index)\n                continue\n            order['paid'] += amount\n\n        elif operation == 'return':\n            current_net = order['paid'] - order['returned']\n            if amount <= 0 or amount > current_net:\n                errors.append(index)\n                continue\n            order['returned'] += amount\n\n        elif operation == 'cancel':\n            current_net = order['paid'] - order['returned']\n            if amount != 0 or current_net != 0:\n                errors.append(index)\n                continue\n            order['void'] = True\n\n        else:\n            errors.append(index)\n\n    ledger = []\n    total_net = 0\n\n    for order_id in sorted(orders, key=lambda value: str(value)):\n        order = orders[order_id]\n\n        if order['void']:\n            status = 'void'\n            net = 0\n            outstanding = 0\n        else:\n            net = order['paid'] - order['returned']\n            outstanding = order['total'] - order['paid']\n\n            if order['returned'] > 0:\n                if net == 0:\n                    status = 'returned'\n                else:\n                    status = 'partial_returned'\n            elif order['paid'] == 0:\n                status = 'open'\n            elif order['paid'] == order['total']:\n                status = 'paid'\n            else:\n                status = 'partial'\n\n        total_net += net\n        ledger.append([order_id, status, net, outstanding])\n\n    return {\n        'ledger': ledger,\n        'net': total_net,\n        'errors': errors,\n    }\n",
+      "artifact": "7a939173430fdc8dc6e6ebf4bda44b2417cb9dfb79165ff10f4ed4f04aca8478",
+      "ms": 319,
+      "verificationMs": 319,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "CH2",
+            "revision": 1,
+            "checkSetId": "ea8ae169bc942ace76d9a0ed3a7dc01159dba3ac2ec41b00b8f9288f8b255062"
+          },
+          "round": 0,
+          "action": "deliver",
+          "artifact": "7a939173430fdc8dc6e6ebf4bda44b2417cb9dfb79165ff10f4ed4f04aca8478",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CH2-R": {
+      "task": "CH2",
+      "arm": "R",
+      "ticket": "81617478-06c6-460c-917c-715cc62cb040",
+      "source": "def solve(p):\n    seen_events = set()\n    orders = {}\n    errors = []\n\n    for index, event in enumerate(p):\n        event_id, order_id, operation, amount = event\n\n        if event_id in seen_events:\n            continue\n        seen_events.add(event_id)\n\n        if operation == 'open':\n            if order_id in orders or amount <= 0:\n                errors.append(index)\n                continue\n            orders[order_id] = {\n                'total': amount,\n                'paid': 0,\n                'returned': 0,\n                'void': False,\n            }\n            continue\n\n        order = orders.get(order_id)\n        if order is None or order['void']:\n            errors.append(index)\n            continue\n\n        if operation == 'pay':\n            if amount <= 0 or order['paid'] + amount > order['total']:\n                errors.append(index)\n                continue\n            order['paid'] += amount\n\n        elif operation == 'return':\n            current_net = order['paid'] - order['returned']\n            if amount <= 0 or amount > current_net:\n                errors.append(index)\n                continue\n            order['returned'] += amount\n\n        elif operation == 'cancel':\n            current_net = order['paid'] - order['returned']\n            if amount != 0 or current_net != 0:\n                errors.append(index)\n                continue\n            order['void'] = True\n\n        else:\n            errors.append(index)\n\n    ledger = []\n    total_net = 0\n\n    for order_id in sorted(orders, key=lambda value: str(value)):\n        order = orders[order_id]\n\n        if order['void']:\n            status = 'void'\n            net = 0\n            outstanding = 0\n        else:\n            net = order['paid'] - order['returned']\n            outstanding = order['total'] - order['paid']\n\n            if order['returned'] > 0:\n                if net == 0:\n                    status = 'returned'\n                else:\n                    status = 'partial_returned'\n            elif order['paid'] == 0:\n                status = 'open'\n            elif order['paid'] == order['total']:\n                status = 'paid'\n            else:\n                status = 'partial'\n\n        total_net += net\n        ledger.append([order_id, status, net, outstanding])\n\n    return {\n        'ledger': ledger,\n        'net': total_net,\n        'errors': errors,\n    }\n",
+      "artifact": "7a939173430fdc8dc6e6ebf4bda44b2417cb9dfb79165ff10f4ed4f04aca8478",
+      "ms": 6069,
+      "verificationMs": 0,
+      "reason": "retained",
+      "events": []
+    },
+    "DL1-R": {
+      "task": "DL1",
+      "arm": "R",
+      "ticket": "1a512e4e-afe4-4e0c-b8d1-cbf168bc7b89",
+      "source": "from datetime import datetime, timedelta\nfrom decimal import Decimal\n\n\ndef _round_half_away_from_zero(numerator, denominator):\n    sign = -1 if numerator < 0 else 1\n    quotient, remainder = divmod(abs(numerator), denominator)\n    if remainder * 2 >= denominator:\n        quotient += 1\n    return sign * quotient\n\n\ndef _amount_in_cents(quantity, price_text):\n    decimal_value = Decimal(price_text)\n    sign, digits, exponent = decimal_value.as_tuple()\n\n    coefficient = 0\n    for digit in digits:\n        coefficient = coefficient * 10 + digit\n    if sign:\n        coefficient = -coefficient\n\n    numerator = quantity * coefficient\n    power_of_ten = exponent + 2\n\n    if power_of_ten >= 0:\n        return numerator * (10 ** power_of_ten)\n\n    denominator = 10 ** (-power_of_ten)\n    return _round_half_away_from_zero(numerator, denominator)\n\n\ndef solve(p):\n    year_text, month_text = p[\"month\"].split(\"-\")\n    target_year = int(year_text)\n    target_month = int(month_text)\n\n    result = []\n\n    for name, offset_minutes, rows in p[\"regions\"]:\n        latest_by_order = {}\n\n        # Select the highest version for each order before any filtering.\n        for row in rows:\n            order_id = row[0]\n            version = row[1]\n            previous = latest_by_order.get(order_id)\n            if previous is None or version > previous[1]:\n                latest_by_order[order_id] = row\n\n        valid_count = 0\n        total_pieces = 0\n        total_cents = 0\n\n        for row in latest_by_order.values():\n            if row[6]:\n                continue\n\n            local_time = datetime.fromisoformat(row[2]) + timedelta(\n                minutes=offset_minutes\n            )\n            if (local_time.year, local_time.month) != (target_year, target_month):\n                continue\n\n            quantity = row[3]\n            unit = row[5]\n\n            if unit == \"box\":\n                total_pieces += quantity * 12\n            else:\n                total_pieces += quantity\n\n            total_cents += _amount_in_cents(quantity, row[4])\n            valid_count += 1\n\n        result.append([name, valid_count, total_pieces, total_cents])\n\n    result.sort(key=lambda item: item[0])\n    return result\n",
+      "artifact": "bfdfcdef7fc50574e81ef2acba292cad2a8f084eb3f5407e4b3618c0362f0d7d",
+      "ms": 4063,
+      "verificationMs": 0,
+      "reason": "retained",
+      "events": []
+    },
+    "DL1-V": {
+      "task": "DL1",
+      "arm": "V",
+      "ticket": "79077680-39c7-4f22-b95f-a06800fe551b",
+      "source": "from datetime import datetime, timedelta\nfrom decimal import Decimal\n\n\ndef _round_half_away_from_zero(numerator, denominator):\n    sign = -1 if numerator < 0 else 1\n    quotient, remainder = divmod(abs(numerator), denominator)\n    if remainder * 2 >= denominator:\n        quotient += 1\n    return sign * quotient\n\n\ndef _amount_in_cents(quantity, price_text):\n    decimal_value = Decimal(price_text)\n    sign, digits, exponent = decimal_value.as_tuple()\n\n    coefficient = 0\n    for digit in digits:\n        coefficient = coefficient * 10 + digit\n    if sign:\n        coefficient = -coefficient\n\n    numerator = quantity * coefficient\n    power_of_ten = exponent + 2\n\n    if power_of_ten >= 0:\n        return numerator * (10 ** power_of_ten)\n\n    denominator = 10 ** (-power_of_ten)\n    return _round_half_away_from_zero(numerator, denominator)\n\n\ndef solve(p):\n    year_text, month_text = p[\"month\"].split(\"-\")\n    target_year = int(year_text)\n    target_month = int(month_text)\n\n    result = []\n\n    for name, offset_minutes, rows in p[\"regions\"]:\n        latest_by_order = {}\n\n        # Select the highest version for each order before any filtering.\n        for row in rows:\n            order_id = row[0]\n            version = row[1]\n            previous = latest_by_order.get(order_id)\n            if previous is None or version > previous[1]:\n                latest_by_order[order_id] = row\n\n        valid_count = 0\n        total_pieces = 0\n        total_cents = 0\n\n        for row in latest_by_order.values():\n            if row[6]:\n                continue\n\n            local_time = datetime.fromisoformat(row[2]) + timedelta(\n                minutes=offset_minutes\n            )\n            if (local_time.year, local_time.month) != (target_year, target_month):\n                continue\n\n            quantity = row[3]\n            unit = row[5]\n\n            if unit == \"box\":\n                total_pieces += quantity * 12\n            else:\n                total_pieces += quantity\n\n            total_cents += _amount_in_cents(quantity, row[4])\n            valid_count += 1\n\n        result.append([name, valid_count, total_pieces, total_cents])\n\n    result.sort(key=lambda item: item[0])\n    return result\n",
+      "artifact": "bfdfcdef7fc50574e81ef2acba292cad2a8f084eb3f5407e4b3618c0362f0d7d",
+      "ms": 335,
+      "verificationMs": 335,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "DL1",
+            "revision": 1,
+            "checkSetId": "781206228d5aacca154267f7b27241371d2565f63c7621187d1c4d190116fd90"
+          },
+          "round": 0,
+          "action": "deliver",
+          "artifact": "bfdfcdef7fc50574e81ef2acba292cad2a8f084eb3f5407e4b3618c0362f0d7d",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CL2-V": {
+      "task": "CL2",
+      "arm": "V",
+      "ticket": "ff20867d-6602-4ee2-9a91-979c25398a65",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "CL2-R": {
+      "task": "CL2",
+      "arm": "R",
+      "ticket": "4cb6a574-cc3a-45ed-a32e-6605be888924",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "DH1-R": {
+      "task": "DH1",
+      "arm": "R",
+      "ticket": "4d303d9d-f06a-49d2-828b-52576555cbdd",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "DH1-V": {
+      "task": "DH1",
+      "arm": "V",
+      "ticket": "01ddf1c6-6b38-4d05-a879-70e7882b2d59",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "CH1-V": {
+      "task": "CH1",
+      "arm": "V",
+      "ticket": "be98b27d-0c8f-41ed-a330-6de14041889a",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "CH1-R": {
+      "task": "CH1",
+      "arm": "R",
+      "ticket": "29ad65e4-0468-4679-aaa7-44197661a446",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "DL2-R": {
+      "task": "DL2",
+      "arm": "R",
+      "ticket": "5acf774b-e3c0-4f9c-9f10-6e16f5124fc4",
+      "source": "def solve(dbs):\n    result = {}\n    for region, conn in dbs.items():\n        rows = conn.execute(\n            \"SELECT id, customer, day, amount, state FROM orders\"\n        ).fetchall()\n\n        totals = {}\n        paid_rows = []\n\n        for row_id, customer, day, amount, state in rows:\n            if customer is None:\n                continue\n\n            if state == \"paid\" or state == \"return\":\n                value = 0 if amount is None else amount\n                if state == \"paid\":\n                    totals[customer] = totals.get(customer, 0) + value\n                else:\n                    totals[customer] = totals.get(customer, 0) - value\n\n            if state == \"paid\" and amount is not None:\n                paid_rows.append((customer, day, row_id, amount))\n\n        if totals:\n            highest = max(totals.values())\n            first_group = [\n                [customer, totals[customer]]\n                for customer in sorted(totals)\n                if totals[customer] == highest\n            ]\n        else:\n            first_group = []\n\n        paid_rows.sort(key=lambda row: (row[0], row[1], row[2]))\n\n        second_group = []\n        start = 0\n        total_rows = len(paid_rows)\n\n        while start < total_rows:\n            customer = paid_rows[start][0]\n            end = start + 1\n            while end < total_rows and paid_rows[end][0] == customer:\n                end += 1\n\n            for index in range(start + 1, end):\n                current_amount = paid_rows[index][3]\n                previous_amount = paid_rows[index - 1][3]\n                if current_amount > previous_amount:\n                    second_group.append([\n                        customer,\n                        paid_rows[index][1],\n                        current_amount - previous_amount,\n                    ])\n                    break\n\n            start = end\n\n        result[region] = [first_group, second_group]\n\n    return result\n",
+      "artifact": "17fb697465303035f118dccfd51e25c1e22d179ec13ed7699b574c9259d44006",
+      "ms": 4642,
+      "verificationMs": 0,
+      "reason": "retained",
+      "events": []
+    },
+    "DL2-V": {
+      "task": "DL2",
+      "arm": "V",
+      "ticket": "b397becb-fec2-456b-b2bb-fbe4c35b3e14",
+      "source": "def solve(dbs):\n    result = {}\n    for region, conn in dbs.items():\n        rows = conn.execute(\n            \"SELECT id, customer, day, amount, state FROM orders\"\n        ).fetchall()\n\n        totals = {}\n        paid_rows = []\n\n        for row_id, customer, day, amount, state in rows:\n            if customer is None:\n                continue\n\n            if state == \"paid\" or state == \"return\":\n                value = 0 if amount is None else amount\n                if state == \"paid\":\n                    totals[customer] = totals.get(customer, 0) + value\n                else:\n                    totals[customer] = totals.get(customer, 0) - value\n\n            if state == \"paid\" and amount is not None:\n                paid_rows.append((customer, day, row_id, amount))\n\n        if totals:\n            highest = max(totals.values())\n            first_group = [\n                [customer, totals[customer]]\n                for customer in sorted(totals)\n                if totals[customer] == highest\n            ]\n        else:\n            first_group = []\n\n        paid_rows.sort(key=lambda row: (row[0], row[1], row[2]))\n\n        second_group = []\n        start = 0\n        total_rows = len(paid_rows)\n\n        while start < total_rows:\n            customer = paid_rows[start][0]\n            end = start + 1\n            while end < total_rows and paid_rows[end][0] == customer:\n                end += 1\n\n            for index in range(start + 1, end):\n                current_amount = paid_rows[index][3]\n                previous_amount = paid_rows[index - 1][3]\n                if current_amount > previous_amount:\n                    second_group.append([\n                        customer,\n                        paid_rows[index][1],\n                        current_amount - previous_amount,\n                    ])\n                    break\n\n            start = end\n\n        result[region] = [first_group, second_group]\n\n    return result\n",
+      "artifact": "17fb697465303035f118dccfd51e25c1e22d179ec13ed7699b574c9259d44006",
+      "ms": 405,
+      "verificationMs": 405,
+      "reason": "deliver",
+      "events": [
+        {
+          "goal": {
+            "goalId": "DL2",
+            "revision": 1,
+            "checkSetId": "5dd27d3ec27788d0cef6a9fb37f1ddc34224b2b0c156aa4b084445e6de431050"
+          },
+          "round": 0,
+          "action": "deliver",
+          "artifact": "17fb697465303035f118dccfd51e25c1e22d179ec13ed7699b574c9259d44006",
+          "passed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    "CL1-V": {
+      "task": "CL1",
+      "arm": "V",
+      "ticket": "e3552f9e-2e53-4021-8cd4-43d09e670573",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    },
+    "CL1-R": {
+      "task": "CL1",
+      "arm": "R",
+      "ticket": "d24aa22b-1762-41df-8da4-c75d8b01da6d",
+      "source": null,
+      "artifact": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "ms": 0,
+      "verificationMs": 0,
+      "reason": "no-submission",
+      "events": []
+    }
+  }
+}
