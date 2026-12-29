@@ -12,6 +12,30 @@ const save=(file,text)=>{
   renameSync(file+'.tmp',file);
 };
 
+// A local consistency check, not authentication. Only resume trusted run directories.
+function checkpoint(root) {
+  const {integrity,...state}=load(join(root,'progress.json'));
+  if(integrity!==digest(state))throw Error('Checkpoint integrity check failed');
+  if(state.finished?.saved){
+    const out=join(root,'candidate.py.txt');
+    if(!existsSync(out)||digest(readFileSync(out,'utf8'))!==state.finished.artifact)
+      throw Error('Saved candidate was changed or removed');
+  }
+  return state;
+}
+
+export function goalStatus(root) {
+  const state=checkpoint(root);
+  if(state.finished)return state.finished;
+  const active=existsSync(join(root,'.running'));
+  const pending=state.calls.some(c=>!c.response);
+  const reason=existsSync(join(root,'CANCEL'))?'cancel-requested':
+    existsSync(join(root,'PAUSE'))?(active?'pause-requested':'pause'):
+    active?'running':pending?'unconfirmed':Date.now()>=state.deadline?'deadline':'interrupted';
+  return {reason,requests:state.calls.length,pending,deadline:new Date(state.deadline).toISOString(),
+    lastAction:state.records.at(-1)?.action??null,saved:false};
+}
+
 export function checkPython(source,spec) {
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>
     /^(PATH|TEMP|TMP|USERPROFILE|LOCALAPPDATA|HOME|WINDIR|SYSTEMROOT|LANG|APL_WSL)$/i.test(k)));
@@ -47,10 +71,10 @@ export async function runGoal({file,root,mode,connect,verify=checkPython}) {
   writeFileSync(lock,String(process.pid),{flag:'wx'});
   let host;
   try{
-    const state=mode==='live'?{stamp,deadline:Date.now()+1000*spec.seconds,records:[],calls:[]} : load(stateFile);
+    const state=mode==='live'?{stamp,deadline:Date.now()+1000*spec.seconds,records:[],calls:[]} : checkpoint(root);
     if(state.stamp!==stamp || state.calls.some(c=>!c.response))throw Error('Changed goal or ambiguous request. No automatic replay.');
     if(state.finished) return state.finished;
-    const flush=()=>save(stateFile,JSON.stringify(state,null,2)+'\n');
+    const flush=()=>save(stateFile,JSON.stringify({...state,integrity:digest(state)},null,2)+'\n');
     flush();
     const budget=()=>({remainingMs:state.deadline-Date.now(),remainingCalls:spec.maxRepairs,
       paused:existsSync(path('PAUSE')),cancelled:existsSync(path('CANCEL'))});
@@ -75,10 +99,14 @@ export async function runGoal({file,root,mode,connect,verify=checkPython}) {
         if(input!==digest(prompt))throw Error('Replay evidence changed');
         return response.reason==='completed'?fileFromReply(response.text):null;
       }});
-    const report={reason:result.reason,passed:result.passed,requests:state.calls.length,
-      usage:state.calls.map(c=>c.response.usage),artifact:digest(result.source)};
-    if(result.reason!=='pause'){
-      if(getGoal() && !budget().cancelled && result.source)save(path('candidate.py.txt'),result.source);
+    const reason=!getGoal()?'superseded':budget().cancelled?'cancel':result.reason;
+    const report={reason,passed:result.passed,requests:state.calls.length,
+      usage:state.calls.map(c=>c.response.usage),artifact:digest(result.source),saved:false};
+    if(reason!=='pause'){
+      if(!['superseded','cancel'].includes(reason)&&result.source){
+        save(path('candidate.py.txt'),result.source);
+        report.saved=true;
+      }
       state.finished=report;
     }
     flush();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,readFileSync,existsSync,unlinkSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {runGoal} from '../src/goal-file.mjs';
+import {runGoal,goalStatus} from '../src/goal-file.mjs';
 
 function scenario(t){
   const path=mkdtempSync(join(tmpdir(),'apl-unit-'));
@@ -32,6 +32,7 @@ test('pause after a response reuses it without a second call',async t=>{
     writeFileSync(pause,'');return {text:'good',reason:'completed'};
   },close(){}})});
   assert.equal(result.reason,'pause');
+  assert.equal(goalStatus(spec.root).reason,'pause');
   assert(!existsSync(join(spec.root,'candidate.py.txt')));
   unlinkSync(pause);
   const resumed=await runGoal({...spec,mode:'resume-live'});
@@ -41,5 +42,48 @@ test('pause after a response reuses it without a second call',async t=>{
 test('unconfirmed external work is not retried',async t=>{
   const spec=scenario(t);
   await assert.rejects(runGoal({...spec,connect:async()=>({request:async()=>{throw Error('network');},close(){}})}),/network/);
+  assert.equal(goalStatus(spec.root).reason,'unconfirmed');
   await assert.rejects(runGoal({...spec,mode:'resume-live'}),/ambiguous/);
+});
+
+test('cancelled work and outdated goals cannot write candidates',async t=>{
+  for(const cause of ['cancel','superseded']){
+    const spec=scenario(t);
+    const result=await runGoal({...spec,connect:async()=>({request:async()=>{
+      assert.equal(goalStatus(spec.root).pending,true);
+      if(cause==='cancel')writeFileSync(join(spec.root,'CANCEL'),'');
+      else writeFileSync(spec.file,JSON.stringify({revision:2}));
+      return {text:'good',reason:'completed'};
+    },close(){}})});
+    assert.equal(result.reason,cause);
+    assert.equal(result.saved,false);
+    assert(!existsSync(join(spec.root,'candidate.py.txt')));
+    assert.equal(goalStatus(spec.root).reason,cause);
+  }
+});
+
+test('a saved report cannot certify a different candidate or changed ledger',async t=>{
+  const spec=scenario(t);
+  await runGoal({...spec,verify:()=>({passed:[true]})});
+  assert.equal(goalStatus(spec.root).requests,0);
+  writeFileSync(join(spec.root,'candidate.py.txt'),'replacement');
+  await assert.rejects(runGoal({...spec,mode:'resume-live'}),/candidate was changed/);
+  const file=join(spec.root,'progress.json');
+  const value=JSON.parse(readFileSync(file,'utf8'));
+  value.deadline+=600000;
+  writeFileSync(file,JSON.stringify(value));
+  assert.throws(()=>goalStatus(spec.root),/integrity/);
+});
+
+test('when a later iteration regresses, persist the earlier improvement',async t=>{
+  const spec=scenario(t);
+  let attempts=0;
+  const result=await runGoal({...spec,verify:version=>({
+    passed:({bad:[true,false,false],better:[true,true,false],worse:[false,true,true]})[version.trim()],
+    failures:[]}),connect:async()=>({request:async()=>({
+      reason:'completed',text:++attempts===1?'better':'worse'}),close(){}})});
+  assert.equal(result.reason,'rollback');
+  assert.equal(result.requests,2);
+  assert.equal(readFileSync(join(spec.root,'candidate.py.txt'),'utf8'),'better\n');
+  assert.deepEqual(goalStatus(spec.root).passed,[true,true,false]);
 });
