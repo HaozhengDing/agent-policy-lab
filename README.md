@@ -1,6 +1,8 @@
 # Agent Policy Lab
 
-**v0.2 · Persistent 预试**　[预先登记的 8 题对照](docs/persistent-02.zh.md)使用独立的 DeepSeek Harness SDK 会话比较首次交付、自主复查和验收驱动的续跑。真实试验与下面的离线教学样例分开记录。
+**v0.2 · Persistent**　[用自己的任务试运行](docs/quickstart.zh.md) · [预先登记的 8 题对照](docs/persistent-02.zh.md) · [输出上限敏感性分析](docs/persistent-02b.zh.md)
+
+使用独立的 DeepSeek Harness SDK 会话比较首次交付、自主复查和验收驱动的续跑。真实试验与下面的离线教学样例分开记录。
 
 **v0.1 · 本地研究原型**　一个问题贯穿四阶段。当 Agent 准备交付时，我们能否根据当时看得到的证据，决定谁来接手、要不要继续，以及怎样验证下一版决策确实更好？
 

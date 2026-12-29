@@ -1,0 +1,14 @@
+{
+  "goalId": "monthly-settlement",
+  "revision": 1,
+  "objective": "Implement solve(rows). Each row is [orderId, revision, state, cents]. Keep the greatest integer revision for each id; there are no ties. Sum cents of retained rows in state paid only. Return an integer, and do not mutate the input.",
+  "initial": "def solve(rows):\n    return sum(r[3] for r in rows if r[2]=='paid')\n",
+  "maxRepairs": 2,
+  "seconds": 600,
+  "checks": [
+    {"input": [], "expected": 0},
+    {"input": [["A",1,"paid",300],["B",2,"paid",22]], "expected": 322},
+    {"input": [["A",2,"reversed",300],["B",1,"paid",22],["A",1,"paid",300]], "expected": 22},
+    {"input": [["Q",1,"paid",1],["Q",2,"paid",25]], "expected": 25}
+  ]
+}
