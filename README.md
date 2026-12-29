@@ -51,6 +51,8 @@ node persist.mjs status runs/first
 
 [逐题记录](results/pairs.csv) · [原始登记](docs/persistent-02.zh.md) · [预算补充](docs/persistent-02b.zh.md) · [植错登记](docs/persistent-02c.zh.md) · [评分和复算](pilot/README.md)
 
+运行 `node pilot/viewer.mjs` 从公开数据生成 `runs/persistent-v0.2.html`。用浏览器直接打开，可切换批次、时间、估算费用和输出量，点选单题查看各项检查。报告不连接模型。要另存一份，可把新文件路径传给命令。
+
 ## 不调用模型，核对已发布的结果
 
 前两条需要宿主 Python 3.9 以上及标准库。完整重放还需要上述隔离运行环境。复算会执行保存的候选程序，仅在已检查且合适的隔离环境中运行。

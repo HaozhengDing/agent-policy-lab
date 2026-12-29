@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Persistent 实验手记 · Agent Policy Lab v0.2</title>
+<style>
+:root{--paper:#f7f7f2;--ink:#142d32;--sub:#50646b;--line:#d8dfda;--green:#006954;--pale:#e3f2e8;--r:#486090;--rust:#a74421;--bg:#fff;--num:ui-monospace,"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 system-ui,"Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+button,a{font:inherit;color:inherit}
+button{border:0;cursor:pointer;background:none}
+a{text-decoration-color:#8a9c98;text-underline-offset:4px}
+button:focus-visible,a:focus-visible{outline:3px solid #b47723;outline-offset:3px}
+main,header,footer{width:min(1150px,92vw);margin:auto}
+header,footer,.line,.nav,.brand,.legend,.segment,.metric,.task,.callout{display:flex;align-items:center}
+header,footer,.line{justify-content:space-between;gap:14px}
+header{height:69px;border-bottom:1px solid #b9c6bf}
+.brand{font-weight:700;gap:11px;font-size:16px;letter-spacing:-.01em}
+.brand svg{width:29px;height:29px}
+.tag,.id,.kicker,.n,.caps{font-family:var(--num)}
+.tag{font-size:12px;padding:1px 7px;border:1px solid #b9c6bf;border-radius:5px;color:var(--sub)}
+nav a+ a{margin-left:20px}nav,footer{font-size:13px;color:var(--sub)}
+.hero{padding:32px 0 24px}
+.kicker{font-size:12px;letter-spacing:.11em;text-transform:uppercase;font-weight:600;color:var(--green)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(32px,3.65vw,49px);line-height:1.3;letter-spacing:-.045em;margin:9px 0 10px;font-weight:760}
+h2{font-size:20px;letter-spacing:-.025em}
+h3{font-size:16px}
+p{color:var(--sub)}
+.hero p{font-size:16px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:20px}
+.tabs button{display:flex;align-items:center;text-align:left;gap:16px;border:1px solid var(--line);border-radius:10px;padding:13px 16px;min-height:74px;background:var(--bg)}
+.tabs strong,.tabs small{display:block}
+.tabs strong{font-size:16px;font-weight:650}
+.tabs small{font-size:12px;color:var(--sub)}
+.tabs b{font:14px var(--num);color:var(--sub);letter-spacing:.03em}
+.tabs [aria-pressed=true]{background:#12473f;color:#fff;border-color:#12473f}
+.tabs [aria-pressed=true] small,.tabs [aria-pressed=true] b{color:#d4efe2}
+.tabs button:hover{border-color:var(--green)}
+.summary{display:grid;grid-template-columns:1.25fr repeat(3,1fr);margin:25px 0 26px}
+.summary>div{padding:0 20px;border-left:1px solid var(--line)}
+.summary>div:first-child{border:0;padding-left:2px}
+.summary span,.summary small,.sub{display:block;font-size:13px;color:var(--sub)}
+.sumval{display:block;font-size:clamp(26px,2.35vw,35px);font-weight:690;line-height:1.4;letter-spacing:-.04em;color:var(--ink)}
+.sumval.em{color:var(--green)}
+.sub{line-height:1.7}
+.layout{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(322px,1fr);gap:18px;align-items:stretch}
+.graph,.detail,.notes{border-radius:15px;background:#fff;border:1px solid var(--line);padding:22px 24px;min-width:0}
+.segment{background:#eff1f0;border-radius:8px;padding:3px;gap:2px}
+.segment button{font-size:13px;padding:5px 12px;border-radius:6px;font-weight:540;color:var(--sub);line-height:1.45}
+.segment [aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 3px #163b3226}
+.legend{gap:16px;color:var(--sub);font-size:12px;margin:12px 0 6px}
+.legend i{display:inline-block;width:11px;height:8px;margin-right:5px;border-radius:2px;background:var(--r)}
+.legend span:nth-child(2) i{background:var(--green)}
+.legend span:last-child{margin-left:auto}
+#rows{margin:0 -8px}
+.task{width:100%;text-align:left;border-radius:7px;gap:10px;padding:6px 8px;line-height:1.3;min-height:44px}
+.task:hover{background:#f3f5f3}
+.task[aria-pressed=true]{background:var(--pale)}
+.id{color:var(--sub);font-size:12px;width:25px}
+.taskname{width:84px;font-size:14px;white-space:nowrap}
+.barwrap{flex:1;min-width:0}
+.metric{gap:7px}
+.track{flex:1;background:#f2f4f4;height:7px}
+.track i{display:block;height:100%;background:var(--r);border-radius:0 3px 3px 0}
+.metric+.metric{margin-top:1px}
+.metric+.metric .track i{background:var(--green)}
+.metric .n{width:61px;text-align:right;color:var(--r);font-size:12px}
+.metric+.metric .n{color:var(--green)}
+.saving{width:72px;font:13px var(--num);color:var(--green);text-align:right}
+.saving.negative{color:var(--rust)}
+.task .arrow{font-size:18px;color:var(--sub)}
+.graph>p{font-size:12px;margin-top:14px}
+.detail h2{margin:5px 0 4px}
+.detail p{font-size:14px}
+hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+.dots{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;flex:1}
+.dot{height:12px;border-radius:2px;background:#c7cecc}
+.ok{background:#16856e}
+.fail{background:repeating-linear-gradient(135deg,#b9522d 0,#b9522d 3px,#f0d9c8 3px,#f0d9c8 5px)}
+.test{display:flex;align-items:center;gap:10px;font-size:13px;margin:11px 0}
+.test .lab{width:53px}
+.test .n{font-size:12px;width:43px;text-align:right}
+.test:first-child{margin-top:0}
+.small{font-size:12px!important}
+#detail .kicker{font-size:12px}
+#decision{padding:12px 14px;background:#edf4f1;border-radius:8px;margin-top:15px;font-size:14px;line-height:1.65}
+.dtime{width:100%;font-size:13px;text-align:right;border-collapse:collapse;margin-top:8px}
+.dtime th,.dtime td{font-weight:400;padding:5px 0}
+.dtime th{color:var(--sub);font-size:12px}
+.dtime tr > :first-child{text-align:left}
+.dtime tr:last-child td{font-weight:650;color:var(--green)}
+.notes{margin:18px 0 22px}
+.callout{gap:32px}
+.callout article{flex:1}
+.callout h2{margin-bottom:7px}
+.callout aside{min-width:200px;background:#f3f3ed;padding:14px 20px;border-radius:10px;text-align:center}
+.callout aside b{font-size:28px;display:block;letter-spacing:-.03em}
+.callout aside small{display:block;color:var(--sub)}
+footer{align-items:flex-start;border-top:1px solid var(--line);padding:18px 0 32px}
+footer p{max-width:875px}
+footer a{white-space:nowrap}
+@media(max-width:1000px){
+.layout{grid-template-columns:1fr}.detail,.graph,.notes{padding:19px}
+.summary>div{padding:0 12px}.summary>div:last-child{padding-right:0}
+.tabs button{gap:10px;padding:12px}
+.tabs strong{font-size:15px}
+.taskname{width:104px}
+#detail{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+#detail hr{display:none}#decision{margin-top:14px}
+}
+@media(max-width:720px){
+header{height:59px}.brand{gap:7px;font-size:15px}.brand svg{width:24px}
+nav a:first-child,.tag{display:none}nav a+a{margin:0}
+.hero{padding:23px 0 18px}.hero p{font-size:14px}h1{font-size:clamp(22px,7.05vw,32px);text-wrap:balance}
+.hero .kicker{font-size:10px;letter-spacing:.04em}
+.tabs{gap:6px;margin-bottom:15px}
+.tabs button{display:block;padding:9px 8px;border-radius:8px;line-height:1.6;min-height:0}
+.tabs b{font-size:11px}.tabs strong{font-size:14px}.tabs small{font-size:11px}
+.summary{grid-template-columns:1fr 1fr;row-gap:18px;margin:20px 0}
+.summary>div:nth-child(odd){padding:0;border:0}.summary small{font-size:11px}
+.summary span{font-size:12px}
+.graph,.detail,.notes{padding:16px 13px;border-radius:11px}
+h2{font-size:18px}
+.line{gap:5px}
+.segment button{padding:5px 7px;font-size:12px}
+#detail{display:block}#detail hr{display:block;margin:15px 0}
+.task{gap:6px;padding:6px;min-height:46px}
+.taskname{width:61px;font-size:13px}
+.task .id{font-size:11px;width:21px}
+.saving{width:53px;font-size:11px}
+.task .arrow{display:none}
+.metric{gap:2px}.metric .n{width:47px;font-size:11px}
+.legend{gap:8px;font-size:11px}
+.legend i{width:8px;margin-right:3px}
+.callout,footer{display:block}
+.callout aside{margin-top:14px}
+footer a{display:inline-block;margin-top:10px}
+.callout p{font-size:14px}
+.layout{gap:14px}#rows{margin:0 -5px}
+}
+@media(max-width:360px){.task .id{display:none}.taskname{width:58px}.segment button{padding:4px 6px}h2{font-size:16px}.legend{font-size:10px}.tabs small{font-size:10px}.tabs strong{font-size:13px}.summary small{font-size:10px}}
+@media print{body{background:white}.tabs button:not([aria-pressed="true"]),nav,.segment,footer a{display:none} .layout{display:block}.detail,.notes{break-inside:avoid}.graph{margin-bottom:12px}.tabs{display:block}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M6 21V8h13M26 11v13H13" stroke="#006954" stroke-width="3.5"/><circle cx="6" cy="25" r="4" fill="#006954"/><circle cx="26" cy="7" r="4" fill="#486090"/></svg>Agent Policy Lab <span class="tag">v0.2</span></div>
+<nav><a id="csv" href="data:text/csv;base64,__CSV__" download="persistent-pairs.csv">下载逐题 CSV</a><a href="https://github.com/HaozhengDing/agent-policy-lab/tree/v0.2.0">GitHub ↗</a></nav>
+</header>
+<main>
+<section class="hero">
+<div class="kicker">PERSISTENT &nbsp; / &nbsp; DEEPSEEK HARNESS &nbsp; / &nbsp; 2026.12</div>
+<h1>交付前，再查一次值不值？</h1>
+<p>同一份首稿，一条路径让模型自主复查，另一条先运行验收，只在失败时请模型修订。</p>
+</section>
+<div class="tabs" role="group" aria-label="实验条件">
+<button data-batch="p02"><b>P02</b><span><strong>原始试验</strong><small>上限 6,144</small></span></button>
+<button data-batch="p02b"><b>P02B</b><span><strong>提高上限</strong><small>上限 32,768</small></span></button>
+<button data-batch="p02c"><b>P02C</b><span><strong>人工植错</strong><small>8 个已知缺陷</small></span></button>
+</div>
+<div class="summary" id="summary" aria-live="polite"></div>
+<div class="layout">
+<section class="graph">
+<div class="line">
+<h2>逐题对照</h2>
+<div class="segment" role="group" aria-label="指标">
+<button data-metric="ms">耗时</button><button data-metric="offpeakCny">费用</button><button data-metric="output">输出量</button>
+</div>
+</div>
+<div class="legend"><span><i></i>R 自主复查</span><span><i></i>V 验收续跑</span><span id="unit"></span></div>
+<div id="rows"></div>
+<p id="info"></p>
+</section>
+<section class="detail" id="detail" aria-label="所选任务" aria-live="polite">
+<div>
+<div class="kicker" id="code"></div>
+<h2 id="task"></h2>
+<p id="context"></p>
+<div id="decision"></div>
+</div>
+<div>
+<hr>
+<h3>独立终评</h3>
+<div id="checks"></div>
+<p class="small">每格为 1 项检查，斜纹表示失败。达标需至少 13/16 且前两项全对。</p>
+<table class="dtime"><thead><tr><th>路径</th><th>请求</th><th>耗时 / 秒</th><th>估算 / 元</th></tr></thead><tbody id="taskstats"></tbody></table>
+</div>
+</section>
+</div>
+<section class="notes">
+<div class="callout">
+<article>
+<div class="kicker">DL2 &nbsp; / &nbsp; 事后排查</div>
+<h2>16 项全过，依然漏掉了一个错误</h2>
+<p>提高上限组的 SQLite 首稿在两笔大额支付再退款时，中间求和越界。把这个反例加到验收集后，模型用一次修订改为逐笔累加。原有 16 项仍全对。另外 5 个新用例仅用于事后排查，未计入原成绩。</p>
+</article>
+<aside><small>新边界用例通过数</small><b id="extra"></b><a href="https://github.com/HaozhengDing/agent-policy-lab/blob/v0.2.0/docs/counterexample.zh.md">看反例设计 ↗</a></aside>
+</div>
+</section>
+</main>
+<footer>
+<p>单 Agent · deepseek-flash · high。三批共 44 次请求，复用同 8 道题，每种条件每题一次。路径开销分别包含共享首稿。费用按当时空闲时段的公开价格估算。盲评时长不计入交付用时。另行联调与事后排查不计入三批数据。</p>
+<a href="https://github.com/HaozhengDing/agent-policy-lab/tree/v0.2.0/results">查看完整记录 ↗</a>
+</footer>
+<script id="dataset" type="application/json">__REPORT_DATA__</script>
+<script>
+'use strict';
+const find=id=>document.getElementById(id);
+const {batches,probe}=JSON.parse(find('dataset').textContent);
+const tasks={
+ CL1:['命令行','命令行参数与导出','非 ASCII 字符被转义。'],
+ CL2:['格式器','多种格式的边界行为','半数舍入使用了错误规则。'],
+ CH1:['配置继承','合并配置与循环报告','循环路径带上了无关前缀。'],
+ CH2:['订单状态','订单状态与退货','建单前的失败事件没有计入幂等记录。'],
+ DL1:['区域月报','跨区域订单月报','把一箱和一件当作相同数量。'],
+ DL2:['只读查询','四个只读 SQLite 库','计算相邻差值时把缺失值当作零。'],
+ DH1:['汇率联算','支付、退款与汇率','退款错误地按支付日折算并入账。'],
+ DH2:['时点库存','库存与跨仓调拨','已计入快照的事件被重复处理。']
+};
+const metadata={
+ p02:['4 题用尽输出额度，未交稿','未交稿的 4 题没有进入复查，R 和 V 都保留失败。其余 4 题的首稿全对。'],
+ p02b:['全部保留首稿','每道题的首稿都通过验收。R 全部答复 KEEP，V 避免了 8 次复查请求，比直接交稿多用 2.64 秒。'],
+ p02c:['从 0 题满分升到 8 题','每题都请求一次修订。包含验收开销，V 在 7/8 题更快。已有错误均为人工植入，不能据此推测自然出错率。']
+};
+const units={ms:'秒',offpeakCny:'元',output:'tokens'};
+let batch='p02b',metric='ms',selected='DL2';
+const chosen={p02:'CL2',p02b:'DL2',p02c:'DH1'};
+const count=items=>items.filter(Boolean).length;
+const rate=(a,b)=>(100*(1-b/a)).toFixed(1)+'%';
+const format=(n,m=metric)=>m==='ms'?(n/1000).toFixed(2):m==='offpeakCny'?n.toFixed(4):n.toLocaleString('en-US');
+find('extra').textContent=count(probe.before.extra)+'/5 → '+count(probe.after.extra)+'/5';
+function mark(name,v){
+ document.querySelectorAll('[data-'+name+']').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset[name]===v)));
+}
+function summary(){
+ const {summary:{R,V},rows}=batches[batch];
+ const fields=[
+  ['满分题数 · R 与 V',rows.filter(x=>x.arms.R.correct===16&&x.arms.V.correct===16).length+' / 8',metadata[batch][0]],
+  ['模型请求 · R → V',R.requests+' → '+V.requests,(R.requests-V.requests)?'少 '+(R.requests-V.requests)+' 次请求':'两组请求次数相同'],
+  ['累计节省时间',rate(R.ms,V.ms),format(R.ms,'ms')+' → '+format(V.ms,'ms')+' 秒'],
+  ['估算费用降低',rate(R.offpeakCny,V.offpeakCny),format(R.offpeakCny,'offpeakCny')+' → '+format(V.offpeakCny,'offpeakCny')+' 元']
+ ];
+ find('summary').innerHTML=fields.map(([title,value,note],i)=>'<div><span>'+title+'</span><b class="sumval '+(i>1?'em':'')+'">'+value+'</b><small>'+note+'</small></div>').join('');
+ find('info').textContent=metadata[batch][1];
+}
+function select(task){
+ selected=task;
+ mark('task',task);
+ const row=batches[batch].rows.find(r=>r.task===task);
+ const {S,R,V}=row.arms;
+ const missing=S.reason==='no-submission';
+ find('code').textContent=batch.toUpperCase()+'   /   '+task;
+ find('task').textContent=tasks[task][1];
+ find('context').textContent=batch==='p02c'?'植入错误 · '+tasks[task][2]:
+   missing?'首稿用尽了 6,144 个输出 token，未提交文件。':'首稿用了 '+format(S.output,'output')+' 个输出 token，公开检查通过 '+row.publicPassed+'/6。';
+ find('decision').textContent=missing?'没有可修订的成品。三条路径都计失败，用时和费用仍保留。':
+   row.triggered?'修订前通过 '+row.publicPassed+'/6 项公开检查。V 收到 '+(6-row.publicPassed)+' 个失败用例，修订后通过全部 6 项。':
+   'R 复查后保留原稿。V 验收用时 '+V.verificationMs+' 毫秒，无需追加模型请求。';
+ const labels=['S 首稿','R 复查','V 验收'];
+ if(batch==='p02c')labels[0]='S 植错';
+ const arms=[S,R,V];
+ find('checks').innerHTML=arms.map((a,i)=>'<div class="test"><span class="lab">'+labels[i]+'</span><div class="dots" aria-hidden="true">'+a.heldOut.map(ok=>'<i class="dot '+(ok?'ok':'fail')+'"></i>').join('')+'</div><span class="n">'+a.correct+'/16</span></div>').join('');
+ find('taskstats').innerHTML=arms.map((a,i)=>'<tr><td>'+labels[i]+'</td><td>'+a.requests+'</td><td>'+format(a.ms,'ms')+'</td><td>'+format(a.offpeakCny,'offpeakCny')+'</td></tr>').join('');
+}
+function draw(){
+ mark('batch',batch);mark('metric',metric);summary();
+ const rows=batches[batch].rows.slice().sort((a,b)=>Object.keys(tasks).indexOf(a.task)-Object.keys(tasks).indexOf(b.task));
+ const max=Math.max(...rows.flatMap(x=>[x.arms.R[metric],x.arms.V[metric]]));
+ find('unit').textContent='节省量 / '+units[metric];
+ const bar=value=>'<div class="metric"><div class="track"><i style="width:'+100*value/max+'%"></i></div><span class="n">'+format(value)+'</span></div>';
+ find('rows').innerHTML=rows.map(({task,arms})=>{
+  const a=arms.R[metric],b=arms.V[metric];
+  const saving=a-b;
+  return '<button class="task" data-task="'+task+'" aria-label="'+task+' '+tasks[task][1]+'，自主复查 '+format(a)+units[metric]+'，验收续跑 '+format(b)+units[metric]+'，查看详情"><span class="id">'+task+'</span><span class="taskname">'+tasks[task][0]+'</span><span class="barwrap">'+bar(a)+bar(b)+'</span><span class="saving '+(saving<0?'negative':'')+'">'+(saving===0?'相同':format(saving))+'</span><span class="arrow" aria-hidden="true">›</span></button>';
+ }).join('');
+ document.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>{
+  select(b.dataset.task);
+  if(matchMedia('(max-width:1000px)').matches)find('detail').scrollIntoView({block:'nearest'});
+ });
+ select(selected);
+}
+document.querySelectorAll('[data-batch]').forEach(b=>b.onclick=()=>{batch=b.dataset.batch;selected=chosen[batch];draw()});
+document.querySelectorAll('[data-metric]').forEach(b=>b.onclick=()=>{metric=b.dataset.metric;draw()});
+draw();
+</script>
+</body></html>

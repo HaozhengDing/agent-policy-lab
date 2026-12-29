@@ -16,6 +16,8 @@ node --test
 
 The first example repairs a JSON invoice in two steps. In the second, fixing the amount also changes the currency. The controller rolls back and leaves the remaining failure visible. Both examples use a scripted worker.
 
+Run `node pilot/viewer.mjs` to generate a self-contained Chinese report at `runs/persistent-v0.2.html`. Open it locally to inspect paired timings, fees, token counts and individual checks. The viewer does not execute candidate programs.
+
 ## Connect your own host
 
 Import `pursue` from [src/persistent.mjs](../src/persistent.mjs). See the [invoice example](../examples/portable.mjs) for a complete integration.
