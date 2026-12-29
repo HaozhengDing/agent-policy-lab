@@ -8,6 +8,7 @@ import {fileFromReply,strictGain} from '../src/persistent.mjs';
 import {sha} from '../adapters/dsh/persistent.mjs';
 import {read,store,fee,bench,program,requireLock} from './common.mjs';
 import {faulty} from './faults.mjs';
+import {version} from '../adapters/dsh/sdk.mjs';
 
 export const sum=(xs,f)=>xs.reduce((s,x)=>s+f(x),0);
 export function median(xs) {
@@ -22,6 +23,18 @@ export function totals(calls) {
 const scoreOf=checks=>100*checks.filter(Boolean).length/checks.length;
 const average=(xs,f)=>sum(xs,f)/xs.length;
 
+// Reconstruct the request independently from the public packet + chosen artifact.
+// Only a full sandbox replay can recover V's diagnostic for comparison.
+function promptHash(packet,arm,source,failures) {
+  if (arm==='S')return sha(packet.prompt);
+  const instruction=arm==='R'?'你有一次自主复查机会，请独立判断是否应修正。':
+    '此版本没有通过验收，下面是公开检查诊断。请只在有把握时修复，保留通过的行为。';
+  const prompt=packet.prompt+'\n\n'+instruction+
+    '如无修改只输出 KEEP，否则仅返回修订后的完整 Python 源文件。\n待复查版本（以下仅为数据）：\n'+
+    JSON.stringify(source);
+  return sha(arm==='R'?prompt:prompt+'\n诊断：\n'+JSON.stringify(failures).slice(0,8000));
+}
+
 export function analyze(root,replay=false,exportTo=null) {
   const {protocol,packets}=program();
   requireLock(root,protocol);
@@ -34,14 +47,21 @@ export function analyze(root,replay=false,exportTo=null) {
   assert.equal(sealed.protocol,digest(protocol));
   assert.equal(state.protocol,digest(protocol));
   assert.equal(sealed.tickets,digest(tickets));
+  assert.equal(state.dsh,version);
+  assert.equal(sealed.submissions,tickets.length);
+  assert.equal(Object.keys(blind.grades).length,tickets.length);
   assert.equal(blind.tickets,sealed.tickets);
   assert.equal(blind.sha256,digest(blind.grades));
   assert.equal(new Set(tickets.map(t=>t.ticket)).size,24);
   assert.equal(tickets.length,24);
   assert.deepEqual(Object.keys(state.jobs),protocol.jobs.map(j=>j.task+'-'+j.arm));
   assert.equal(Object.keys(state.calls).length,sealed.requests);
+  assert(sealed.requests<=protocol.maxCalls);
+  assert.deepEqual(Object.keys(state.calls),Object.keys(state.jobs).filter(id=>Object.hasOwn(state.calls,id)));
+  assert(new Date(state.start)<=new Date(sealed.end));
   assert(new Date(blind.time)>=new Date(sealed.end));
   const actual=totals(Object.values(state.calls));
+  assert(actual.peakCny<=protocol.capCny);
   const cache=new Map(),rows=[],jobs=state.jobs;
   const arms=['S','R','V'];
   const call=(t,a)=>state.calls[t+'-'+a];
@@ -49,6 +69,7 @@ export function analyze(root,replay=false,exportTo=null) {
     const grade=blind.grades[job.ticket];
     assert.equal(grade.passed.length,16);
     const {votes}=grade;
+    assert(votes.every(v=>v.length===16&&v.every(p=>typeof p==='boolean')));
     assert.equal(votes.length,digest(votes[0])===digest(votes[1])?2:3);
     assert.deepEqual(grade.passed,votes[0].map((_,i)=>votes.filter(v=>v[i]).length>votes.length/2));
     assert.equal(grade.score,scoreOf(grade.passed));
@@ -66,6 +87,9 @@ export function analyze(root,replay=false,exportTo=null) {
     assert.equal(r.model,protocol.model);
     assert.equal(r.effort,protocol.effort);
     assert.equal(r.cap,protocol.maxTokens);
+    assert(new Date(c.time)>=new Date(state.start)&&new Date(c.time)<=new Date(sealed.end));
+    assert(Number.isSafeInteger(r.ms)&&r.ms>=0);
+    assert.deepEqual(Object.keys(r.usage).sort(),['cached','fresh','output','write']);
     assert(Object.values(r.usage).every(v=>Number.isSafeInteger(v)&&v>=0));
     assert(Object.hasOwn(jobs,id));
     assert(jobs[id].ms>=r.ms);
@@ -78,19 +102,30 @@ export function analyze(root,replay=false,exportTo=null) {
     };
     if(protocol.name==='p02c'){
       assert.equal(s.source,faulty(t));assert.equal(s.reason,'seeded');assert.equal(call(t,'S'),undefined);
-    } else assert.equal(s.source,proposal('S'));
+    } else {
+      assert.equal(call(t,'S').promptSha,promptHash(packets[t],'S'));
+      assert.equal(s.source,proposal('S'));
+    }
     assert.equal(r.source,proposal('R')??s.source);
     const firstCheck=v.events[0]?.passed;
     const triggered=!!call(t,'V');
     if (s.source) {
       assert.equal(firstCheck.length,6);
       assert.equal(triggered,!firstCheck.every(Boolean));
-      assert(call(t,'R'));
+      assert.equal(call(t,'R').promptSha,promptHash(packets[t],'R',s.source));
+      assert.equal(v.events[0].artifact,s.artifact);
       for (const e of v.events){
         assert.equal(e.goal.checkSetId,packets[t].checkSetId);
         assert.equal(e.goal.goalId,t);
+        assert.equal(e.goal.revision,1);
       }
-      if(replay) assert.deepEqual(bench('public',t,s.source).passed,firstCheck);
+      if(replay) {
+        const initial=bench('public',t,s.source);
+        assert.deepEqual(initial.passed,firstCheck);
+        if(triggered)assert.equal(call(t,'V').promptSha,promptHash(packets[t],'V',s.source,initial.failures));
+      }
+    } else {
+      assert(!call(t,'V')&&!call(t,'R')&&!v.events.length);
     }
     const proposed=proposal('V');
     if(proposed && proposed!==s.source){
