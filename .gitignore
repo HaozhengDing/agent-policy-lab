@@ -7,6 +7,11 @@ __pycache__/
 .private/
 *.sqlite*
 *.log
+private.json
+progress.json
+candidate.py.txt
+blind-progress.json
+runtime/
 runs/
 demo-*/
 .env
