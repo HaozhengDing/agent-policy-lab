@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "created": "2026-12-29T18:27:36.192Z",
+  "protocol": {
+    "name": "p02b",
+    "seed": 20261229,
+    "model": "deepseek-flash",
+    "effort": "high",
+    "maxTokens": 32768,
+    "maxCalls": 24,
+    "capCny": 2.5,
+    "timeoutMs": 240000,
+    "branchMs": 300000,
+    "taskMs": 1800000,
+    "jobs": [
+      {
+        "task": "DH2",
+        "arm": "S"
+      },
+      {
+        "task": "CH2",
+        "arm": "S"
+      },
+      {
+        "task": "DL1",
+        "arm": "S"
+      },
+      {
+        "task": "CL2",
+        "arm": "S"
+      },
+      {
+        "task": "DH1",
+        "arm": "S"
+      },
+      {
+        "task": "CH1",
+        "arm": "S"
+      },
+      {
+        "task": "DL2",
+        "arm": "S"
+      },
+      {
+        "task": "CL1",
+        "arm": "S"
+      },
+      {
+        "task": "DH2",
+        "arm": "R"
+      },
+      {
+        "task": "DH2",
+        "arm": "V"
+      },
+      {
+        "task": "CH2",
+        "arm": "V"
+      },
+      {
+        "task": "CH2",
+        "arm": "R"
+      },
+      {
+        "task": "DL1",
+        "arm": "R"
+      },
+      {
+        "task": "DL1",
+        "arm": "V"
+      },
+      {
+        "task": "CL2",
+        "arm": "V"
+      },
+      {
+        "task": "CL2",
+        "arm": "R"
+      },
+      {
+        "task": "DH1",
+        "arm": "R"
+      },
+      {
+        "task": "DH1",
+        "arm": "V"
+      },
+      {
+        "task": "CH1",
+        "arm": "V"
+      },
+      {
+        "task": "CH1",
+        "arm": "R"
+      },
+      {
+        "task": "DL2",
+        "arm": "R"
+      },
+      {
+        "task": "DL2",
+        "arm": "V"
+      },
+      {
+        "task": "CL1",
+        "arm": "V"
+      },
+      {
+        "task": "CL1",
+        "arm": "R"
+      }
+    ],
+    "implementation": {
+      "common.mjs": "c611840f5206eb3da6a89fa43e75a5cfd23a7bb011e9315e4e0c8d65c0653185",
+      "run.mjs": "70ac551a0db63f636a1031a4ce49e67d1ce5f02ae4018c5ad64d567e303d1711",
+      "score.mjs": "ca8c9d4edafc070a027fdd1c616d07d0cd1c660176c1ab2fd04f17620535d6a1",
+      "isolate.py": "08f69eff0c419c4fb8c2025cc17857b8490eb2e164098db2e879206e340a068d",
+      "worker.py": "f4b61897f6fabfea9b60dfdf709f7b6bc3eff0f53f8c16b608bed2cc7fdb03fb",
+      "bench.py": "fa35ff8fc066a2e84497f35fd33997a456a4457872dd4982dee94ae82897b699",
+      "specs.py": "bf534f57c62615e1c68eabac3db6318529b7cc6876ed854a0af50fec02465f37",
+      "cases.py": "b0e34a00cd98b68433783c812077bfed606242359a736fc5707fc3bf7fad62b2",
+      "data_cases.py": "ba7ae9cf5702b129a7f4dcea2977f6a219e102202cd04d4f390d7b68f18825b6",
+      "../plan.mjs": "ea24b91863c367f7573b49dc5a8c50cda88ca4909aee73a00bfa397217bf370c",
+      "../src/engine.mjs": "e07a59fb7daf33a1af356562ae13f98a7552f6c6cfe52fab3f7e9f74c82da7ae",
+      "../src/persistent.mjs": "1472e22acb13c241b967331f5052358e1dfb9d5810cf346cc525c15cf8c26321",
+      "../src/policy.mjs": "454caad562fc5ef466830900b72b5fd160f5110ad8dd776660f9590972e1e7d1",
+      "../adapters/dsh/sdk.mjs": "fb74f598c783f04f0b6ea5e0011b02bf6927263b29316033df75ac2c3ac1705d",
+      "../adapters/dsh/persistent.mjs": "44a9e6de8bbf4ab4c55936a040e91aef4e16fb212bc6568aa1634d2f1e566c3e",
+      "../adapters/dsh/pilot.patch.yml": "cb7f1e80a9d928ab89ed562dcc8b0f000640a561ef89c2f2af7e7cfa25b8a985",
+      "../docs/persistent-02.zh.md": "6b410e6d6bca7fcd8e3b6fc369db5ed077f1e264dbe488097c510498e5211cea",
+      "../docs/persistent-02b.zh.md": "0abcc21f835a8fb6dc5b003439a02dccec5f44d31e024ef6c4a5b146d4a9e04e",
+      "references/CH1.py": "5763fcec816d11c54b549a7b74b81b6061ffa9557f029ae63aa115604aa1122f",
+      "references/CH2.py": "c8dcdf50ba568d679684f677b24b0a0468d3b18b998f11903705b83661674bf9",
+      "references/CL1.py": "66507e0e2859fdfadc8690225c1673f73691bf5fd64ef4fb1711f04e7074662b",
+      "references/CL2.py": "557d34f55bf46c4bd975b409c38b031c7805fe631d7aecb1690097e407747754",
+      "references/DH1.py": "a30e132b7c6f5ba855f83019ec5572b812eb31f74a75afcb5600e76beb7abd1b",
+      "references/DH2.py": "04409a6dfee8a0f0667cf8692712013cd0d9735e53f82721d7cc3afcc396aa99",
+      "references/DL1.py": "0176377832a443acc4df27a9d359bd87a8dd8bdd27c1d2f6789176f3ac8a344b",
+      "references/DL2.py": "e48f4ca24970bd45b223caf4190263608d6d8a6015de1aacda3dc68496f8b8a0"
+    },
+    "publicPackets": "f80c265798215d2ebb1a13a6560c3f0f79ece0be0167e119eaef4a902e9c6357",
+    "heldOut": {
+      "CH1": "5f417c383009ffd631e3f5310598f9c3c5656e5ecd5e2b9edf02972ba5bef4bd",
+      "CH2": "b51664889c3e6dbca405ae145d385f718534aecaeb7c04ca69e51878456f3bd8",
+      "CL1": "36459ca47d7a3479bd1b77b4fc3655f57718bc6b3059849ee918970c5a0a7b23",
+      "CL2": "ceb88eb7346c00c38f501944de8fa041587cfe8b75745b1dc7d6b783896231d2",
+      "DH1": "c43f60204d7ba19bf6a82c65f1b64742f0e423b7bf5b2172bb6955668821b0dc",
+      "DH2": "28d09e16bae50b72fa31464459ef4e7f546ac9ca13e5699f70c6a35d0730a24c",
+      "DL1": "261e6995ebdd31453578e1495c0845a91c03df87fdd2df4e177d688fb4194288",
+      "DL2": "80df9bf8a045bc1bf66a355f0569e28094d79fd95c701d4899864651b9360d1e"
+    }
+  },
+  "calibration": {
+    "CH1": {
+      "all": 22,
+      "reference": 22,
+      "starter": 3
+    },
+    "CH2": {
+      "all": 22,
+      "reference": 22,
+      "starter": 1
+    },
+    "CL1": {
+      "all": 22,
+      "reference": 22,
+      "starter": 4
+    },
+    "CL2": {
+      "all": 22,
+      "reference": 22,
+      "starter": 5
+    },
+    "DH1": {
+      "all": 22,
+      "reference": 22,
+      "starter": 4
+    },
+    "DH2": {
+      "all": 22,
+      "reference": 22,
+      "starter": 2
+    },
+    "DL1": {
+      "all": 22,
+      "reference": 22,
+      "starter": 3
+    },
+    "DL2": {
+      "all": 22,
+      "reference": 22,
+      "starter": 1
+    }
+  }
+}
