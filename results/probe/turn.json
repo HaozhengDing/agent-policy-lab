@@ -1,0 +1,95 @@
+{
+  "plan": "be0c0ddf283826a269eaf131d6461080ca44ff4966f199664110c9549cec3212",
+  "turn": {
+    "time": "2026-12-29T18:39:07.415Z",
+    "prompt": "ee3e59505f18c553e38904fbca8c1ae62e73a7b4bc1f68d3ccd48e5c7c5bb684",
+    "result": {
+      "text": "def _first_group(conn):\n    cur = conn.cursor()\n    try:\n        cur.execute(\n            \"\"\"\n            SELECT customer, state, amount\n            FROM orders\n            WHERE customer IS NOT NULL\n              AND state IN ('paid', 'return')\n            \"\"\"\n        )\n        rows = cur.fetchall()\n    finally:\n        cur.close()\n\n    if not rows:\n        return []\n\n    totals = {}\n    for customer, state, amount in rows:\n        value = amount if amount is not None else 0\n        if state == 'return':\n            value = -value\n        totals[customer] = totals.get(customer, 0) + value\n\n    best = max(totals.values())\n    result = [[customer, net] for customer, net in totals.items() if net == best]\n    result.sort(key=lambda row: row[0])\n    return result\n\n\ndef _second_group(conn):\n    cur = conn.cursor()\n    try:\n        cur.execute(\n            \"\"\"\n            SELECT customer, day, id, amount\n            FROM orders\n            WHERE customer IS NOT NULL\n              AND amount IS NOT NULL\n              AND state = 'paid'\n            \"\"\"\n        )\n        raw = cur.fetchall()\n    finally:\n        cur.close()\n\n    by_customer = {}\n    for customer, day, row_id, amount in raw:\n        by_customer.setdefault(customer, []).append((day, row_id, amount))\n\n    result = []\n    for customer in sorted(by_customer):\n        rows = by_customer[customer]\n        rows.sort(key=lambda row: (row[0], row[1]))\n\n        previous = None\n        for day, _, amount in rows:\n            if previous is not None and amount > previous:\n                result.append([customer, day, amount - previous])\n                break\n            previous = amount\n\n    return result\n\n\ndef solve(dbs):\n    return {\n        region: [_first_group(conn), _second_group(conn)]\n        for region, conn in dbs.items()\n    }",
+      "usage": {
+        "fresh": 761,
+        "cached": 640,
+        "write": 0,
+        "output": 1101
+      },
+      "ms": 3727,
+      "model": "deepseek-flash",
+      "effort": "high",
+      "cap": 32768,
+      "reason": "completed",
+      "receipt": "f0dd22466a4d71a1a85096749b8c081e800437279eb725f3d11afef3c7f1106f"
+    }
+  },
+  "events": [
+    {
+      "goal": {
+        "goalId": "DL2",
+        "revision": 2,
+        "checkSetId": "986f0de3c07ff0989a4749cbae75db5a9e05bb4d4a9ef0c12dc496f72fb63668"
+      },
+      "round": 0,
+      "action": "repair",
+      "artifact": "7f516683d7e2df892a1571448117ad509e284e6643b431b1476544b6f1e24637",
+      "passed": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    {
+      "goal": {
+        "goalId": "DL2",
+        "revision": 2,
+        "checkSetId": "986f0de3c07ff0989a4749cbae75db5a9e05bb4d4a9ef0c12dc496f72fb63668"
+      },
+      "round": 1,
+      "action": "accept",
+      "artifact": "9dbccc4e29f52b3722a2311f26ed19a2ba4c8889caf5f9a594437cf1150a3b8d",
+      "passed": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "goal": {
+        "goalId": "DL2",
+        "revision": 2,
+        "checkSetId": "986f0de3c07ff0989a4749cbae75db5a9e05bb4d4a9ef0c12dc496f72fb63668"
+      },
+      "round": 1,
+      "action": "deliver",
+      "artifact": "9dbccc4e29f52b3722a2311f26ed19a2ba4c8889caf5f9a594437cf1150a3b8d",
+      "passed": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    }
+  ],
+  "response": {
+    "source": "def _first_group(conn):\n    cur = conn.cursor()\n    try:\n        cur.execute(\n            \"\"\"\n            SELECT customer, state, amount\n            FROM orders\n            WHERE customer IS NOT NULL\n              AND state IN ('paid', 'return')\n            \"\"\"\n        )\n        rows = cur.fetchall()\n    finally:\n        cur.close()\n\n    if not rows:\n        return []\n\n    totals = {}\n    for customer, state, amount in rows:\n        value = amount if amount is not None else 0\n        if state == 'return':\n            value = -value\n        totals[customer] = totals.get(customer, 0) + value\n\n    best = max(totals.values())\n    result = [[customer, net] for customer, net in totals.items() if net == best]\n    result.sort(key=lambda row: row[0])\n    return result\n\n\ndef _second_group(conn):\n    cur = conn.cursor()\n    try:\n        cur.execute(\n            \"\"\"\n            SELECT customer, day, id, amount\n            FROM orders\n            WHERE customer IS NOT NULL\n              AND amount IS NOT NULL\n              AND state = 'paid'\n            \"\"\"\n        )\n        raw = cur.fetchall()\n    finally:\n        cur.close()\n\n    by_customer = {}\n    for customer, day, row_id, amount in raw:\n        by_customer.setdefault(customer, []).append((day, row_id, amount))\n\n    result = []\n    for customer in sorted(by_customer):\n        rows = by_customer[customer]\n        rows.sort(key=lambda row: (row[0], row[1]))\n\n        previous = None\n        for day, _, amount in rows:\n            if previous is not None and amount > previous:\n                result.append([customer, day, amount - previous])\n                break\n            previous = amount\n\n    return result\n\n\ndef solve(dbs):\n    return {\n        region: [_first_group(conn), _second_group(conn)]\n        for region, conn in dbs.items()\n    }\n",
+    "round": 1,
+    "reason": "deliver",
+    "passed": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  }
+}
