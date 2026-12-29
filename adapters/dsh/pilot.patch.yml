@@ -1,0 +1,30 @@
+# Apply only to a fresh, dedicated DSH sdk-minimal profile.
+- id: persistent-bash
+  disabled: true
+- id: persistent-pwsh
+  disabled: true
+- id: terminal-bash
+  disabled: true
+- id: terminal-pwsh
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-working-directory
+  disabled: true
+- id: mcp-resources
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: llm-retry
+  disabled: true
+- id: llm-deepseek
+  config:
+    baseURL: https://api.deepseek.com/anthropic
+    streamIdleTimeoutMs: 110000
+    maxTokens: 6144
+    reasoningEffort: high
+- insert:
+    - id: apl-persistent
+      name: __APL_PLUGIN__

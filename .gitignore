@@ -1,4 +1,12 @@
 node_modules/
+.cordis/
+.dsh/
+__pycache__/
+*.pyc
+*.jsonl
+.private/
+*.sqlite*
+*.log
 runs/
 demo-*/
 .env
