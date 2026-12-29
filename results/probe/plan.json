@@ -1,0 +1,38 @@
+{
+  "goal": {
+    "goalId": "DL2",
+    "revision": 2,
+    "checkSetId": "986f0de3c07ff0989a4749cbae75db5a9e05bb4d4a9ef0c12dc496f72fb63668"
+  },
+  "model": "deepseek-flash",
+  "effort": "high",
+  "cap": 32768,
+  "limit": 1,
+  "source": "7f516683d7e2df892a1571448117ad509e284e6643b431b1476544b6f1e24637",
+  "priorProtocol": "7a99df413418fca548389c5c9df4663d6f55d9cd7d6e4da48ff10e0dce8e71d4",
+  "probe7": "OperationalError",
+  "audit": {
+    "extraDigest": "8a59987108853d5dbaadee581f946ecc969179025330ec3d7f1c2473012e68fc",
+    "formatting": {
+      "expected": [
+        null,
+        null
+      ],
+      "historicalReference": [
+        "1,000,000.0 GB",
+        "USD 1,000,000,000,000,000,000.00"
+      ],
+      "p02bCandidate": [
+        null,
+        null
+      ],
+      "unchanged": 22
+    },
+    "publicDigest": "30ceb929b94702bb5c4b2544ce43e36ae30b86166956ce0df04793408d027cc0"
+  },
+  "files": {
+    "boundaries.py": "3cc4dd3f2ab49ce6a4ff31c7c5b0e61a031af9842a4ce5f0adbc92a266da6290",
+    "probe.mjs": "c4370e1b6911e2ccc937904ce5f7f3373b733596861b497519ad8ea59f8bcd23",
+    "../docs/counterexample.zh.md": "3bd6ce6b6c146d266b280ad0d647ac9c33e383c56c7608ad89708ee1d2808bc2"
+  }
+}
