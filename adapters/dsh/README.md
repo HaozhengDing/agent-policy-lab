@@ -1,4 +1,12 @@
-# DeepSeek Harness 完成请求检查
+# DeepSeek Harness 集成
+
+## v0.2 独立会话
+
+先看[真实试跑](../../docs/quickstart.zh.md)和[逐题报告](../../results/README.md)。[SDK 客户端](sdk.mjs)启动官方 DSH 的独立 sdk-minimal 进程，加载[配置补丁](pilot.patch.yml)和[本地插件](persistent.mjs)。每次请求用一个新会话。客户端核对模型、路由、可见答复摘要和用量。插件拒绝对模型开放工具，宿主在隔离环境运行程序检查。外层的[控制器](../../src/persistent.mjs)持有交付决定权。
+
+这条路径不依赖已有的 Web 会话，也不接管用户的全局 /goal。下面的工具守卫是另一种供宿主集成的机制，未用于 P02 对照。
+
+## 可选的完成请求守卫
 
 这个插件检查经过 [DSH 工具守卫](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/tools/README.zh.md) 的 [`update_goal`](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/goal/tool-goal/README.zh.md) 完成请求。默认观察，显式启用 `enforce` 才拒绝缺证或版本不符的请求。暂停、阻塞、编辑和其它工具继续遵守 DSH 原有策略。
 

@@ -11,6 +11,6 @@
     "demo": "node examples/portable.mjs",
     "demo:legacy": "node cli.mjs demo",
     "verify": "node pilot/verify.mjs && node pilot/pairs.mjs",
-    "replay": "node pilot/verify.mjs --replay && node pilot/probe.mjs replay results/probe && node pilot/pairs.mjs"
+    "replay": "node pilot/verify.mjs --replay && node pilot/probe.mjs replay results/probe && node pilot/resume.mjs && node pilot/pairs.mjs"
   }
 }

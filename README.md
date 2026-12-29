@@ -1,80 +1,77 @@
 # Agent Policy Lab
 
-**v0.2 · Persistent**　[用自己的任务试运行](docs/quickstart.zh.md) · [预先登记的 8 题对照](docs/persistent-02.zh.md) · [输出上限敏感性分析](docs/persistent-02b.zh.md)
+**v0.2 · Persistent**　让宿主根据验收结果决定何时交付、何时继续、何时回退。
 
-使用独立的 DeepSeek Harness SDK 会话比较首次交付、自主复查和验收驱动的续跑。真实试验与下面的离线教学样例分开记录。
+[中文实验报告](results/README.md) · [DeepSeek 快速开始](docs/quickstart.zh.md) · [移植到自己的 Harness](docs/host-interface.zh.md) · [English guide](docs/guide.en.md)
 
-**v0.1 · 本地研究原型**　一个问题贯穿四阶段。当 Agent 准备交付时，我们能否根据当时看得到的证据，决定谁来接手、要不要继续，以及怎样验证下一版决策确实更好？
+Agent Policy Lab is an open-source controller and a reproducible test bench for deciding when an agent should stop or repair its work. DeepSeek Harness is the first live integration. The core also works with other hosts and non-code artifacts.
 
-[四阶段实验设计](docs/research-plan.zh.md) · [八道新题的出题卡](docs/pilot-cards.zh.md) · [预试排程 CSV](docs/pilot.csv) · [DSH 接入](adapters/dsh/README.md) · [六道微任务](tasks/README.md)
+## 一分钟体验
 
-## 一分钟跑通
-
-在解压后的项目根目录使用 Node.js 22 或更高版本。常规离线流程使用 Node 内置模块，无需安装 npm 依赖、配置密钥或启动 DSH。
+只需要 Node.js 22 以上。在仓库根目录执行，不联网、不用密钥。
 
 ```sh
+node examples/portable.mjs
+node examples/portable.mjs --regress
 node --test
-node cli.mjs demo --out runs/demo
-node cli.mjs report --out runs/demo
-node plan.mjs
 ```
 
-每次新运行使用空闲的新目录名。省略 demo 的 `--out` 会自动命名。运行器按请求保存 `batch.json`，完整封存后生成 `report.json`。同一批次可以离线重算，报告中的计时会随环境变化。
+第一个示例修正一份 JSON 发票汇总，两轮后交付 2 笔、425 分。第二个示例在修正总额时改错了币种，控制器保留上一版，返回 `rollback`。这两个示例使用固定修订器。真实模型试验另有完整记录。
 
-**应看到的现象。** 六道题在两个协作方式下各有 S、R、V 三份结果，共 36 条。脚本适配器一共被调用 44 次。每种协作方式的 R 都会救回 2 题、改坏 2 题，净变化为零。这些结果由固定样例设计产生。P 的两份答案也由脚本填充。脚本不测智力、速度或真实协作收益。
-
-## 读懂输出
-
-| 位置 | 含义 |
-|---|---|
-| `batch.trials[].steps` | 每次模型请求的角色、用量、结果和错误。先记录调用意图，再写回结果 |
-| `batch.trials[].results` | S 首版、R 自主复查版、V 按证据修订版。各有摘要、用时、停止原因 |
-| `report.actual` | 整批实际发起或预留的调用数，共享首段只算一次。未确认的请求另计缺失 |
-| `report.groups` | 按团队和分支汇总。每个部署方案都含自己的首段，禁止把组间消耗相加当成本次支出 |
-| `report.rows` | 同题配对的结果。publicFalsePass 在汇总中表示公开通过但独立终评未通过 |
-| `report.holdoutExample` | 6 题完整无调用错误时产生。按团队训练固定方案及条件选择器，整类留出信息抽取题比较 |
-
-留组示例只用首稿公开检查的布尔值做路由。分组样本少于 3 个时使用训练集全局策略。按达标数择优，平局选调用少者。默认少于 10 道新题、出现回归、调用增加或没有改善都会记录相应信号。`autoDeploy` 恒为 false。示例忽略特征提取成本，无法代替阶段三的前瞻验证和阶段四的时间切分。
-
-## 在线 DeepSeek 接口
-
-这是独立的付费路径。仅在授权环境中给当前进程设置 `DEEPSEEK_API_KEY`，不要将密钥写进仓库。程序只向官方 Chat Completions 接口发送本包选定题面、候选和允许的提示。自定义任务也会被发送，先确认可以外发。不会执行模型生成的程序、访问用户项目或提交外部业务写入。
+## 接入 DeepSeek Harness
 
 ```sh
-node cli.mjs live --model deepseek-flash --tasks 1 --teams A --max-calls 4 --out runs/ds-01
+node persist.mjs check examples/goal.json
 ```
 
-该例最多 4 个请求，每次输出上限 768 tokens。模型名以账户可用型号为准。适配器使用[结构化 JSON 输出](https://api-docs.deepseek.com/zh-cn/guides/json_mode/)和[关闭思考模式的 Chat 请求](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)。无重试，HTTP 400、401、402、403、404、422、429 会中止后续派工。部分网络失败可能已经计费。没有费用上限或账单核验，调用次数限制不能等价换算成硬费用上限。
+这一步只在隔离环境检查 Python 首稿，预期通过 2/4 项。需要 Python、Linux 或 WSL 和 Bubblewrap。安装与权限详见[快速开始](docs/quickstart.zh.md)。
 
-| 参数 | 约定 |
-|---|---|
-| `--teams A,P` | A 为单次解答。P 为两份无共享上下文的并行候选，再调用一次合并。单份可用时依预定顺序回退。P 与 Super Swarm 的 D、F 是不同实验条件 |
-| `--tasks 1` 到 `6` | 取内置题库前 N 题，再按种子排序。默认种子 17 |
-| `--timeout-ms 120000` | 首段加任一分支的请求与公开检查累计毫秒预算，包含合并。分支继承首段余量。排除检查点写盘、人工暂停、事后终评。同步检查函数需可信且短小，无法抢占其执行 |
-| `--repairs 2` | V 最多追加的修订请求，可设 1 到 10。检查通过时不追加。同一失败成品再现则停。R 固定追加一次，无检查反馈。两者比较一整套做法，单独控制轮数可设 1 |
-| `--max-calls 4` | 整批请求上限，启动前必须能覆盖最坏情况。每题 A 为 2 加修订上限，P 为 4 加修订上限。两组全跑 6 题、修订上限 2 时需要 60 |
-
-分支出错会保留其上一次候选。报告对保留的候选独立评分。V 的 `deliver` 只说明通过当前公开检查。其它停止原因不构成验收证据。终评达标与发出提交许可分别记录。退出状态 0 表示程序正常，1 为启动或运行中断，2 表示批次完成但包含调用错误。任务本身答错会进入评分，不构成运行异常。
-
-## 恢复与局限
+已配置兼容的 DSH 0.2.2-rc.1 和环境变量 `DEEPSEEK_API_KEY` 后，可以试一次真实修订。**以下 live 命令可能产生 API 费用。** 每次使用新的私有运行目录。先确认任务和诊断可以发送给模型。
 
 ```sh
-node cli.mjs resume --out runs/demo
-node cli.mjs resume --out runs/ds-01 --allow-live
+node persist.mjs live examples/goal.json runs/first
+node persist.mjs status runs/first
 ```
 
-在线恢复可能继续花费额度，必须显式提供 `--allow-live`。程序复用同一版本检查点。调用已经记录、回执不明时，保守标为 `interrupted_unknown` 并用尽该路径剩余时间，不重复外发。已收到的失败记录也不会自动补跑。并行请求共用一个步骤，写盘前崩溃可能同时失去两份回执。若异常退出留下 `.running`，核实文件中 PID 对应的进程已停止且目录无其它写入者，再移走这个锁文件。避免多个运行器共同写入。
+在运行目录创建 `PAUSE` 可在检查点暂停。删除暂停标记后执行 `node persist.mjs resume-live examples/goal.json runs/first`。恢复继承原截止时间，使用已确认回执，拒绝重发状态不明的请求。目标变更请提高版本并使用新目录。
 
-本地校验和可发现意外改动。只恢复自己控制的目录，校验和无法证明文件来源。检查点含候选、题号和错误状态。不要公开原始运行目录。正式实验需要单独的盲评环境、受保护的题库、全队计量和权限隔离。当前运行器只针对 JSON 微任务，不能用作通用执行沙箱或无人值守后台服务。
+## 一次真实对照
 
-## 在其他宿主复用
+我们用 deepseek-flash 在 8 道单文件 Python 任务上比较 S 首稿交付、R 每题自主复查、V 先验收再按需修订。相同首稿配对，独立终评在全部候选封存后执行。单 Agent，另一个多 Agent 研究方向不参与此轮。
 
-- **只用决策逻辑**　导入 `src/policy.mjs` 的 `decide` 和 `evidenceMatches`。传入宿主认定的目标、正整数版本、成品摘要及检查集版本。返回值由宿主落实。等待、停止、预算和授权归宿主管理。
-- **更换模型**　参考 `adapters/deepseek.mjs`，实现异步 `ask({id,role,prompt,answers,issues}, signal)`。返回可序列化对象 `{answer,input,output,cached}` 或 `{error}`，并响应取消信号。以库方式调用 `newBatch(tasks,options)`、`execute(batch,tasks,ask,save)` 与 `report(batch,tasks)`。持久化回调 save 是同步调用。
-- **增加任务**　按 `tasks/index.mjs` 提供 id、family、prompt、checkSetId、公开检查、终评。仅脚本演练需要 fixture。终评只能读取交付件。公开题库与模型输入隔离只发生在函数接口层，不能让能读文件的 Agent 访问评分目录。
-- **接入 DSH**　参阅 [守卫示例和复现脚本](adapters/dsh/README.md)。运行器、DSH 守卫共享证据匹配函数，独立部署。守卫需要宿主提供当前版本和可信的验收结果。未集成完整 Web 界面。
-- **准备真实研究**　`node plan.mjs` 仅输出另一个 8 题研究的排程，选择可选整数种子如 `node plan.mjs 42`。生成的是设计表，真实仓库、数据和 A、D、F 编排需接入相应宿主。勿把微任务样例结果当作预试成绩。
+| 条件 | S 满分 | R 满分 | V 满分 | R → V 累计用时 |
+|---|---:|---:|---:|---:|
+| 原始试验，每次最多 6,144 输出 tokens | 4/8 | 4/8 | 4/8 | 147.35 → 129.62 秒 |
+| 同题补充，每次最多 32,768 | 8/8 | 8/8 | 8/8 | 245.49 → 196.03 秒 |
+| 同题人工植错，每题修订一次 | 0/8 | 8/8 | 8/8 | 108.56 → 67.85 秒 |
 
-## 开源准备
+原始批次有四题没有交出可修订文件。提高上限后，首稿八题全对，V 仅增加 2.64 秒检查时间，和 R 相比省去 8 次模型请求。人工植错时两条路径都修好 8/8。**本次看到的是复查开销下降。相对自主复查，正确率优势仍未得到验证。** 三组沿用同一批题，每种条件只运行一次。
 
-项目采用临时名称 Agent Policy Lab，含 MIT 许可文本。包管理设置为 private，防止误发 npm。未发布到公共仓库。可先贡献宿主适配器、可独立复算的微任务、失败案例和跨宿主一致性测试。只共享已获授权、去标识化的最小测试数据，不提交密钥、原始对话或私有题库。
+一个更值得复用的例子是 [SQLite 反例](docs/counterexample.zh.md)。原有 22 项检查全对的成品，在中间求和超过整数范围时会报错。提高检查集版本，反馈一个反例并只修订一次，另 5 个新边界用例从 2/5 提升到 5/5。该事后案例不计入原成绩。
+
+[逐题记录](results/pairs.csv) · [原始登记](docs/persistent-02.zh.md) · [预算补充](docs/persistent-02b.zh.md) · [植错登记](docs/persistent-02c.zh.md) · [评分和复算](pilot/README.md)
+
+## 不调用模型，核对已发布的结果
+
+前两条需要宿主 Python 3.9 以上及标准库。完整重放还需要上述隔离运行环境。复算会执行保存的候选程序，仅在已检查且合适的隔离环境中运行。
+
+```sh
+python -B -X utf8 test/test_references.py
+node pilot/verify.mjs
+npm run replay
+```
+
+不方便使用 npm 时，依次运行 `node pilot/verify.mjs --replay`、`node pilot/probe.mjs replay results/probe`、`node pilot/resume.mjs`、`node pilot/pairs.mjs` 即可。研究账本只公开合成任务、可见答案、摘要、用量和检查结果。请勿上传实际运行目录。
+
+## 代码与研究边界
+
+| 模块 | 可以复用的部分 |
+|---|---|
+| [决策器](src/persistent.mjs) | 对同一版目标和检查集核验证据。失败才派工，严格改善才接纳。暂停、取消、超时和过期结果分开处理 |
+| [JSON 文件宿主](src/goal-file.mjs) | 持久化、锁、预算、回执复用、候选另存与状态查询 |
+| [DSH 适配](adapters/dsh/README.md) | 独立 SDK 会话、插件回执与工具限制。保留可选的 update_goal 守卫。不会修改日常使用的 DSH Web 配置 |
+| [试验台](pilot/README.md) | 题面、参考实现、匿名终评、逐题统计、封存摘要及离线重放 |
+
+本版需要宿主提供一份可检查的候选。没有首稿、等待外部事件、跨进程唤醒及真实发布仍由宿主处理。单文件检查器面向受控任务，不能作为任意不可信程序的生产隔离服务。
+
+[四阶段研究计划](docs/research-plan.zh.md) · [最初的八道出题卡](docs/pilot-cards.zh.md) · [v0.1 教学样例与直接 API](docs/v01.zh.md) · [贡献说明](CONTRIBUTING.md) · [MIT 许可](LICENSE)
