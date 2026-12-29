@@ -9,7 +9,8 @@ import {sha} from '../adapters/dsh/persistent.mjs';
 import {findDSH} from '../adapters/dsh/sdk.mjs';
 import assert from 'node:assert/strict';
 
-const [action,path,...extra]=process.argv.slice(2);
+const faults=process.argv.includes('--faults');
+const [action,path,...extra]=process.argv.slice(2).filter(a=>a!=='--faults');
 if(!path || !['prepare','check','run','score','analyze'].includes(action))
   throw Error('node pilot/extended.mjs prepare|check|run|score|analyze DIR [--live] [--replay]');
 const root=resolve(path);
@@ -18,8 +19,9 @@ const {protocol}=read(join(source,'results/p02/freeze.json'));
 assert.deepEqual(program().protocol,protocol);
 const tmpParent=resolve(process.env.APL_WORK||tmpdir());
 mkdirSync(tmpParent,{recursive:true});
-const scratch=mkdtempSync(join(tmpParent,'p02b-'));
-const files=[...Object.keys(protocol.implementation),'analyze.mjs','../docs/persistent-02b.zh.md'];
+const scratch=mkdtempSync(join(tmpParent,faults?'p02c-':'p02b-'));
+const files=[...Object.keys(protocol.implementation),'analyze.mjs','faults.mjs','../docs/persistent-02b.zh.md'];
+if(faults)files.push('seed.mjs','../docs/persistent-02c.zh.md');
 for(const path of files){
   const file=resolve(dir,path),rel=relative(source,file);
   if(isAbsolute(rel)||rel.startsWith('..')) throw Error('Invalid source path');
@@ -32,12 +34,16 @@ for(const path of files){
       .replace('capCny:3','capCny:2.5')
       .replace("'../docs/persistent-02.zh.md',","'../docs/persistent-02.zh.md','../docs/persistent-02b.zh.md',");
     assert(data.includes('maxTokens:32768')&&data.includes('capCny:2.5'));
+    if(faults)data=data.replace("name:'p02b',","name:'p02c',")
+      .replace('maxCalls:24, capCny:2.5','maxCalls:16, capCny:1.35')
+      .replace("'../docs/persistent-02b.zh.md',","'../docs/persistent-02b.zh.md','../docs/persistent-02c.zh.md','seed.mjs','faults.mjs',");
   }
   if(path==='../adapters/dsh/pilot.patch.yml')data=data.replace('maxTokens: 6144','maxTokens: 32768');
   mkdirSync(dirname(out),{recursive:true});
   writeFileSync(out,data);
 }
-const sub=['analyze','score'].includes(action)?[action+'.mjs',root]:['run.mjs',action,root];
+const sub=faults && action==='prepare'?['seed.mjs',root]:
+  ['analyze','score'].includes(action)?[action+'.mjs',root]:['run.mjs',action,root];
 const env={...process.env};
 if(action==='run')env.APL_DSH_BIN=findDSH();
 else delete env.DEEPSEEK_API_KEY;

@@ -7,6 +7,7 @@ import {digest} from '../src/engine.mjs';
 import {fileFromReply,strictGain} from '../src/persistent.mjs';
 import {sha} from '../adapters/dsh/persistent.mjs';
 import {read,store,fee,bench,program,requireLock} from './common.mjs';
+import {faulty} from './faults.mjs';
 
 export const sum=(xs,f)=>xs.reduce((s,x)=>s+f(x),0);
 export function median(xs) {
@@ -75,7 +76,9 @@ export function analyze(root,replay=false,exportTo=null) {
       const out=call(t,arm)?.result;
       return out?.reason==='completed'?fileFromReply(out.text):null;
     };
-    assert.equal(s.source,proposal('S'));
+    if(protocol.name==='p02c'){
+      assert.equal(s.source,faulty(t));assert.equal(s.reason,'seeded');assert.equal(call(t,'S'),undefined);
+    } else assert.equal(s.source,proposal('S'));
     assert.equal(r.source,proposal('R')??s.source);
     const firstCheck=v.events[0]?.passed;
     const triggered=!!call(t,'V');
